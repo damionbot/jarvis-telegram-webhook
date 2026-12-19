@@ -1,4 +1,6 @@
 import os
+import threading
+from collections import OrderedDict
 import requests
 from flask import Flask, request, jsonify
 
@@ -14,6 +16,13 @@ WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 GITHUB_API = "https://api.github.com"
 user_states = {}
+
+# Telegram may retry webhook deliveries when a sleeping host is waking up.
+# Track completed/in-flight update IDs so retries never launch the same action twice.
+processed_updates = OrderedDict()
+in_flight_updates = set()
+update_lock = threading.Lock()
+MAX_REMEMBERED_UPDATES = 1000
 
 
 def send_message(chat_id, text, keyboard=None):
@@ -292,20 +301,41 @@ def webhook():
             return "Unauthorized", 403
 
     update = request.get_json(silent=True) or {}
-    message = update.get("message")
-    if message:
-        chat_id = str(message.get("chat", {}).get("id", ""))
-        if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
-            app.logger.warning("Ignored Telegram message from an unapproved chat")
-            return jsonify({"ok": True})
+    update_id = update.get("update_id")
 
-        try:
-            handle_message(message)
-        except Exception:
-            app.logger.exception("Telegram update handling failed")
-            # Do not silently acknowledge a failed update. Telegram can retry
-            # the webhook, and the hosting logs retain the full traceback.
-            return jsonify({"ok": False, "description": "JARVIS failed to process this Telegram update"}), 500
+    # Telegram retries failed deliveries. A retry of a completed update is safe
+    # to acknowledge; a concurrent retry should be retried after the first run.
+    if update_id is not None:
+        with update_lock:
+            if update_id in processed_updates:
+                return jsonify({"ok": True, "duplicate": True})
+            if update_id in in_flight_updates:
+                return jsonify({"ok": False, "description": "Update is still being processed"}), 503
+            in_flight_updates.add(update_id)
+
+    try:
+        message = update.get("message")
+        if message:
+            chat_id = str(message.get("chat", {}).get("id", ""))
+            if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
+                app.logger.warning("Ignored Telegram message from an unapproved chat")
+            else:
+                handle_message(message)
+    except Exception:
+        if update_id is not None:
+            with update_lock:
+                in_flight_updates.discard(update_id)
+        app.logger.exception("Telegram update handling failed")
+        # A non-2xx response lets Telegram retry after transient startup/errors.
+        return jsonify({"ok": False, "description": "JARVIS failed to process this Telegram update"}), 500
+
+    if update_id is not None:
+        with update_lock:
+            in_flight_updates.discard(update_id)
+            processed_updates[update_id] = True
+            processed_updates.move_to_end(update_id)
+            while len(processed_updates) > MAX_REMEMBERED_UPDATES:
+                processed_updates.popitem(last=False)
 
     return jsonify({"ok": True})
 
