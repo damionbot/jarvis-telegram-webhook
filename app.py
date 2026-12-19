@@ -4,9 +4,9 @@ from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 
-BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]
-GITHUB_REPOSITORY = os.environ["GITHUB_REPOSITORY"]
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
+GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "").strip()
 GITHUB_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
@@ -17,15 +17,24 @@ user_states = {}
 
 
 def send_message(chat_id, text, keyboard=None):
+    if not BOT_TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is missing from the hosting environment.")
     data = {"chat_id": chat_id, "text": text}
     if keyboard:
         data["reply_markup"] = keyboard
     response = requests.post(f"{API}/sendMessage", json=data, timeout=15)
     response.raise_for_status()
+    result = response.json()
+    if not result.get("ok"):
+        raise RuntimeError("Telegram sendMessage failed: " + str(result.get("description", "unknown Telegram API error")))
 
 
 def dispatch_story(mode, prompt="", video_format="short"):
     """Trigger the Reddit-story workflow with an explicit video format."""
+    if not GITHUB_TOKEN:
+        raise RuntimeError("GITHUB_TOKEN is missing from the hosting environment.")
+    if not GITHUB_REPOSITORY:
+        raise RuntimeError("GITHUB_REPOSITORY is missing from the hosting environment.")
     url = (
         f"{GITHUB_API}/repos/{GITHUB_REPOSITORY}"
         f"/actions/workflows/main.yml/dispatches"
@@ -268,20 +277,35 @@ def home():
     return "JARVIS Reddit Stories Telegram webhook is online!"
 
 
+@app.get("/healthz")
+def healthz():
+    """A lightweight host health check that does not call Telegram or GitHub."""
+    return jsonify({"ok": True, "service": "jarvis-telegram-webhook"})
+
+
 @app.post("/webhook")
 def webhook():
     if WEBHOOK_SECRET:
         supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
         if supplied != WEBHOOK_SECRET:
+            app.logger.warning("Rejected Telegram webhook request: invalid secret header")
             return "Unauthorized", 403
 
     update = request.get_json(silent=True) or {}
     message = update.get("message")
     if message:
+        chat_id = str(message.get("chat", {}).get("id", ""))
+        if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
+            app.logger.warning("Ignored Telegram message from an unapproved chat")
+            return jsonify({"ok": True})
+
         try:
             handle_message(message)
         except Exception:
             app.logger.exception("Telegram update handling failed")
+            # Do not silently acknowledge a failed update. Telegram can retry
+            # the webhook, and the hosting logs retain the full traceback.
+            return jsonify({"ok": False, "description": "JARVIS failed to process this Telegram update"}), 500
 
     return jsonify({"ok": True})
 
