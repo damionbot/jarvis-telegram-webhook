@@ -15,7 +15,41 @@ ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
+WEBHOOK_URL = os.environ.get(
+    "WEBHOOK_URL",
+    "https://jarvis-telegram-webhook.onrender.com/webhook",
+).strip()
 GITHUB_API = "https://api.github.com"
+
+
+def register_webhook():
+    """Register this Render endpoint with Telegram using the token stored on Render."""
+    if not BOT_TOKEN:
+        app.logger.error("Cannot register Telegram webhook: TELEGRAM_BOT_TOKEN is missing")
+        return
+
+    payload = {"url": WEBHOOK_URL}
+    if WEBHOOK_SECRET:
+        payload["secret_token"] = WEBHOOK_SECRET
+
+    try:
+        response = requests.post(f"{API}/setWebhook", json=payload, timeout=20)
+        response.raise_for_status()
+        result = response.json()
+        if result.get("ok"):
+            app.logger.info("Telegram webhook registration confirmed")
+        else:
+            app.logger.error(
+                "Telegram webhook registration failed: %s",
+                result.get("description", "unknown Telegram API error"),
+            )
+    except Exception:
+        app.logger.exception("Telegram webhook registration request failed")
+
+
+# Gunicorn imports this module when the Render service starts. Registration is
+# safe to repeat and avoids requiring the bot token to be copied into a browser.
+register_webhook()
 user_states = {}
 
 # Telegram may retry webhook deliveries when a sleeping host is waking up.
