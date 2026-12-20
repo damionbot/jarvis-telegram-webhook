@@ -97,7 +97,7 @@ def start_clip_request(chat_id):
     send_message(
         chat_id,
         "✂️ JARVIS AI Clipper\\n\\n"
-        "Send a YouTube or Twitch video link that you own or have permission to edit. "
+        "Send a YouTube, Twitch, or Snaptube share link for a video you own or have permission to edit. "
         "JARVIS will find multiple highlights and combine them into one vertical Short (up to 3 minutes).",
         keyboard,
     )
@@ -106,9 +106,9 @@ def start_clip_request(chat_id):
 def launch_clipper(chat_id, video_url):
     parsed = requests.utils.urlparse(video_url)
     host = (parsed.hostname or "").lower()
-    allowed = ("youtube.com", "youtu.be", "twitch.tv")
+    allowed = ("youtube.com", "youtu.be", "twitch.tv", "getsnap.link")
     if parsed.scheme != "https" or not any(host == d or host.endswith("." + d) for d in allowed):
-        send_message(chat_id, "Please send a valid HTTPS YouTube or Twitch video link.")
+        send_message(chat_id, "Please send a valid HTTPS YouTube, Twitch, or Snaptube share link.")
         return
     user_states.pop(chat_id, None)
     send_message(chat_id, "🎬 JARVIS is analysing the video and selecting multiple highlights...")
@@ -311,7 +311,7 @@ def handle_message(message):
 
     if state == "clip_url":
         if not text:
-            send_message(chat_id, "Please send a YouTube or Twitch video link, or tap ❌ Cancel.")
+            send_message(chat_id, "Please send a YouTube, Twitch, or Snaptube share link, or tap ❌ Cancel.")
             return
         launch_clipper(chat_id, text)
         return
