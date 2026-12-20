@@ -73,6 +73,51 @@ def command_name(text):
         return ""
     return text.split()[0].split("@")[0].lower()
 
+def dispatch_clipper(video_url):
+    """Trigger the separate AI Clipper workflow on its isolated branch."""
+    if not GITHUB_TOKEN or not GITHUB_REPOSITORY:
+        raise RuntimeError("GitHub connection is not configured on the webhook host.")
+    url = f"{GITHUB_API}/repos/{GITHUB_REPOSITORY}/actions/workflows/clipper.yml/dispatches"
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    payload = {"ref": "ai-clipper", "inputs": {"video_url": video_url}}
+    response = requests.post(url, headers=headers, json=payload, timeout=20)
+    response.raise_for_status()
+
+
+def start_clip_request(chat_id):
+    user_states[chat_id] = {"state": "clip_url"}
+    keyboard = {
+        "keyboard": [[{"text": "❌ Cancel"}]],
+        "resize_keyboard": True,
+    }
+    send_message(
+        chat_id,
+        "✂️ JARVIS AI Clipper\\n\\n"
+        "Send a YouTube or Twitch video link that you own or have permission to edit. "
+        "JARVIS will find multiple highlights and combine them into one vertical Short (up to 3 minutes).",
+        keyboard,
+    )
+
+
+def launch_clipper(chat_id, video_url):
+    parsed = requests.utils.urlparse(video_url)
+    host = (parsed.hostname or "").lower()
+    allowed = ("youtube.com", "youtu.be", "twitch.tv")
+    if parsed.scheme != "https" or not any(host == d or host.endswith("." + d) for d in allowed):
+        send_message(chat_id, "Please send a valid HTTPS YouTube or Twitch video link.")
+        return
+    user_states.pop(chat_id, None)
+    send_message(chat_id, "🎬 JARVIS is analysing the video and selecting multiple highlights...")
+    try:
+        dispatch_clipper(video_url)
+        send_message(chat_id, "✅ JARVIS AI Clipper has started. I'll message you when the Short is ready.")
+    except Exception as exc:
+        send_message(chat_id, f"❌ I couldn't start the clipping workflow: {exc}")
+
 
 def show_story_options(chat_id):
     user_states[chat_id] = {"state": "story_options"}
@@ -191,6 +236,7 @@ def handle_message(message):
         keyboard = {
             "keyboard": [
                 [{"text": "📖 New Reddit Story"}, {"text": "➡️ Continue a Story"}],
+                [{"text": "✂️ AI Clipper"}],
                 [{"text": "❌ Cancel"}],
             ],
             "resize_keyboard": True,
@@ -205,9 +251,17 @@ def handle_message(message):
         )
         return
 
+    if cmd == "/clip":
+        start_clip_request(chat_id)
+        return
+
     if cmd == "/story":
         argument = text.split(maxsplit=1)
         start_new_story(chat_id, argument[1].strip() if len(argument) > 1 else "")
+        return
+
+    if text == "✂️ AI Clipper":
+        start_clip_request(chat_id)
         return
 
     if cmd == "/part":
@@ -254,6 +308,13 @@ def handle_message(message):
 
     state_data = user_states.get(chat_id) or {}
     state = state_data.get("state")
+
+    if state == "clip_url":
+        if not text:
+            send_message(chat_id, "Please send a YouTube or Twitch video link, or tap ❌ Cancel.")
+            return
+        launch_clipper(chat_id, text)
+        return
 
     if state == "story_options":
         send_message(chat_id, "Choose 🤖 AI Generated or ✍️ Custom Prompt, or tap ❌ Cancel.")
