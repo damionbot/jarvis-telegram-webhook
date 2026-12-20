@@ -2,6 +2,7 @@ import os
 import threading
 from collections import OrderedDict
 import requests
+import urllib.parse
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
@@ -104,12 +105,30 @@ def start_clip_request(chat_id):
 
 
 def launch_clipper(chat_id, video_url):
-    parsed = requests.utils.urlparse(video_url)
+    parsed = urllib.parse.urlparse(video_url)
     host = (parsed.hostname or "").lower()
-    allowed = ("youtube.com", "youtu.be", "twitch.tv", "getsnap.link")
+    allowed = ("youtube.com", "youtu.be", "twitch.tv", "getsnap.link", "thedylink.com")
     if parsed.scheme != "https" or not any(host == d or host.endswith("." + d) for d in allowed):
         send_message(chat_id, "Please send a valid HTTPS YouTube, Twitch, or Snaptube share link.")
         return
+
+    # Snaptube sometimes shares an AppsFlyer/TheDyLink wrapper. Resolve its
+    # embedded Snaptube URL instead of handing the app-store deep link to yt-dlp.
+    if host == "thedylink.com" or host.endswith(".thedylink.com"):
+        params = urllib.parse.parse_qs(parsed.query)
+        candidates = params.get("link", []) + params.get("afl", [])
+        resolved = ""
+        for candidate in candidates:
+            nested = urllib.parse.urlparse(candidate)
+            nested_host = (nested.hostname or "").lower()
+            if nested.scheme == "https" and (nested_host == "getsnap.link" or nested_host.endswith(".getsnap.link")):
+                resolved = candidate
+                break
+        if not resolved:
+            send_message(chat_id, "I couldn't find a Snaptube share link inside that redirect. Please copy the Snaptube link again.")
+            return
+        video_url = resolved
+
     user_states.pop(chat_id, None)
     send_message(chat_id, "🎬 JARVIS is analysing the video and selecting multiple highlights...")
     try:
