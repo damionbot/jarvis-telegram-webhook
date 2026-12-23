@@ -463,12 +463,18 @@ def webhook():
             chat = message.get("chat") or {}
             incoming_text = (message.get("text") or "").strip()
             parts = incoming_text.split()
+            claim_command = bool(parts) and parts[0].split("@")[0].lower() == "/claim"
+            claim_code_match = len(parts) == 2 and bool(OWNER_CLAIM_CODE) and parts[1] == OWNER_CLAIM_CODE
+            if claim_command:
+                app.logger.warning(
+                    "Owner claim diagnostic: private=%s code_configured=%s code_match=%s supplied_parts=%s",
+                    chat.get("type") == "private", bool(OWNER_CLAIM_CODE), claim_code_match, len(parts),
+                )
             if (
                 OWNER_CLAIM_CODE
                 and chat.get("type") == "private"
-                and len(parts) == 2
-                and parts[0].split("@")[0].lower() == "/claim"
-                and parts[1] == OWNER_CLAIM_CODE
+                and claim_command
+                and claim_code_match
             ):
                 claimed_chat_id = str(chat.get("id", ""))
                 app.logger.warning("Owner claim accepted for private chat_id=%s", claimed_chat_id)
