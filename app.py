@@ -120,6 +120,22 @@ def command_name(text):
         return ""
     return text.split()[0].split("@")[0].lower()
 
+def is_authorized_message(message):
+    """Allow only the configured account in a one-to-one private chat."""
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    chat_id = str(chat.get("id", ""))
+    sender_id = str(sender.get("id", ""))
+    is_private = chat.get("type") == "private"
+    chat_match = bool(ALLOWED_CHAT_ID) and chat_id == ALLOWED_CHAT_ID
+    sender_match = bool(ALLOWED_CHAT_ID) and sender_id == ALLOWED_CHAT_ID
+
+    app.logger.info(
+        "Telegram authorization check: private=%s chat_match=%s sender_match=%s",
+        is_private, chat_match, sender_match,
+    )
+    return is_private and (chat_match or sender_match)
+
 def dispatch_clipper(video_url):
     """Trigger the separate AI Clipper workflow on its isolated branch."""
     if not GITHUB_TOKEN or not GITHUB_REPOSITORY:
@@ -291,7 +307,7 @@ def handle_message(message):
     chat_id = str(message["chat"]["id"])
     text = message.get("text", "").strip()
 
-    if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
+    if not is_authorized_message(message):
         return
 
     cmd = command_name(text)
@@ -443,9 +459,8 @@ def webhook():
         message = update.get("message")
         if message:
             app.logger.info("Received Telegram text update (update_id=%s)", update_id)
-            chat_id = str(message.get("chat", {}).get("id", ""))
-            if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
-                app.logger.warning("Ignored Telegram message from an unapproved chat (chat allowlist mismatch)")
+            if not is_authorized_message(message):
+                app.logger.warning("Ignored Telegram message from an unapproved sender or non-private chat")
             else:
                 handle_message(message)
     except Exception:
