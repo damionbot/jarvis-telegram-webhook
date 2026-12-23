@@ -14,7 +14,7 @@ GITHUB_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 LAUNCHER_GITHUB_TOKEN = os.environ.get("LAUNCHER_GITHUB_TOKEN", "").strip() or GITHUB_TOKEN
 LAUNCHER_REPOSITORY = os.environ.get("LAUNCHER_REPOSITORY", "damionbot/jarvis-studio-launcher.").strip()
 LAUNCHER_WORKFLOW = os.environ.get("LAUNCHER_WORKFLOW", "launch.yml").strip()
-ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
