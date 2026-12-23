@@ -304,6 +304,63 @@ def request_continuation(chat_id, details=""):
     )
 
 
+
+def latest_workflow_status(repository, workflow, token, branch=None):
+    """Return the newest manually dispatched run for one workflow."""
+    if not repository or not token:
+        return {"error": "GitHub status access is not configured."}
+    url = f"{GITHUB_API}/repos/{repository}/actions/workflows/{workflow}/runs"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    params = {"event": "workflow_dispatch", "per_page": 1}
+    if branch:
+        params["branch"] = branch
+    response = requests.get(url, headers=headers, params=params, timeout=20)
+    if response.status_code >= 400:
+        app.logger.warning("Workflow status lookup failed for %s/%s: HTTP %s", repository, workflow, response.status_code)
+        return {"error": f"GitHub couldn't read {workflow} status (HTTP {response.status_code})."}
+    runs = response.json().get("workflow_runs") or []
+    return {"run": runs[0]} if runs else {"run": None}
+
+
+def show_status(chat_id):
+    """Show the latest story and clipper workflow states."""
+    send_message(chat_id, "🔎 Checking JARVIS workflow status...")
+    story = latest_workflow_status(LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
+    clipper_repo = GITHUB_REPOSITORY or "damionbot/jarvis-studio2"
+    clipper = latest_workflow_status(clipper_repo, "clipper.yml", GITHUB_TOKEN, "ai-clipper")
+
+    def describe(label, result):
+        if result.get("error"):
+            return f"{label}: ⚠️ {result['error']}"
+        run_data = result.get("run")
+        if not run_data:
+            return f"{label}: No manual runs found yet."
+        state = run_data.get("status", "unknown")
+        conclusion = run_data.get("conclusion")
+        if state == "completed":
+            if conclusion == "success":
+                icon, wording = "✅", "Completed successfully"
+            elif conclusion == "cancelled":
+                icon, wording = "⏹️", "Cancelled"
+            else:
+                icon, wording = "❌", f"Finished: {conclusion or 'unknown result'}"
+        elif state == "in_progress":
+            icon, wording = "⚙️", "Running"
+        elif state == "queued":
+            icon, wording = "⏳", "Queued"
+        else:
+            icon, wording = "🔄", state.replace("_", " ").title()
+        link = run_data.get("html_url", "")
+        suffix = f"\n{link}" if link else ""
+        return f"{label}: {icon} {wording}{suffix}"
+
+    send_message(chat_id, "📊 JARVIS STATUS\n\n" + describe("📖 Reddit Story", story) + "\n\n" + describe("✂️ AI Clipper", clipper))
+
+
 def handle_message(message):
     chat_id = str(message["chat"]["id"])
     text = message.get("text", "").strip()
@@ -318,7 +375,7 @@ def handle_message(message):
         keyboard = {
             "keyboard": [
                 [{"text": "📖 New Reddit Story"}, {"text": "➡️ Continue a Story"}],
-                [{"text": "✂️ AI Clipper"}],
+                [{"text": "✂️ AI Clipper"}, {"text": "📊 Status"}],
                 [{"text": "❌ Cancel"}],
             ],
             "resize_keyboard": True,
@@ -328,9 +385,14 @@ def handle_message(message):
             "JARVIS Reddit Stories is ready.\n\n"
             "📖 /story — create a new Reddit story\n"
             "➡️ /part — continue an existing story\n"
+            "📊 /status — check story and clipper runs\n"
             "❌ /cancel — cancel the current request",
             keyboard,
         )
+        return
+
+    if cmd == "/status" or text == "📊 Status":
+        show_status(chat_id)
         return
 
     if cmd == "/clip":
