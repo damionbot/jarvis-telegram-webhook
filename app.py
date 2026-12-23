@@ -130,9 +130,9 @@ def is_authorized_message(message):
     chat_match = bool(ALLOWED_CHAT_ID) and chat_id == ALLOWED_CHAT_ID
     sender_match = bool(ALLOWED_CHAT_ID) and sender_id == ALLOWED_CHAT_ID
 
-    app.logger.info(
-        "Telegram authorization check: private=%s chat_match=%s sender_match=%s",
-        is_private, chat_match, sender_match,
+    app.logger.warning(
+        "Telegram auth diagnostic: chat_type=%s configured_id_present=%s chat_match=%s sender_match=%s sender_present=%s",
+        chat.get("type", "missing"), bool(ALLOWED_CHAT_ID), chat_match, sender_match, bool(sender_id),
     )
     return is_private and (chat_match or sender_match)
 
