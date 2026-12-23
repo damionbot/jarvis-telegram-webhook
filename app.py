@@ -16,6 +16,7 @@ LAUNCHER_REPOSITORY = os.environ.get("LAUNCHER_REPOSITORY", "damionbot/jarvis-st
 LAUNCHER_WORKFLOW = os.environ.get("LAUNCHER_WORKFLOW", "launch.yml").strip()
 ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
+OWNER_CLAIM_CODE = os.environ.get("OWNER_CLAIM_CODE", "").strip()
 
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 WEBHOOK_URL = os.environ.get(
@@ -459,7 +460,23 @@ def webhook():
         message = update.get("message")
         if message:
             app.logger.info("Received Telegram text update (update_id=%s)", update_id)
-            if not is_authorized_message(message):
+            chat = message.get("chat") or {}
+            incoming_text = (message.get("text") or "").strip()
+            parts = incoming_text.split()
+            if (
+                OWNER_CLAIM_CODE
+                and chat.get("type") == "private"
+                and len(parts) == 2
+                and parts[0].split("@")[0].lower() == "/claim"
+                and parts[1] == OWNER_CLAIM_CODE
+            ):
+                claimed_chat_id = str(chat.get("id", ""))
+                app.logger.warning("Owner claim accepted for private chat_id=%s", claimed_chat_id)
+                send_message(
+                    claimed_chat_id,
+                    "✅ Owner claim verified. Your chat has been identified; the administrator can now lock JARVIS to this chat.",
+                )
+            elif not is_authorized_message(message):
                 app.logger.warning("Ignored Telegram message from an unapproved sender or non-private chat")
             else:
                 handle_message(message)
