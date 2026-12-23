@@ -11,6 +11,9 @@ BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "").strip()
 GITHUB_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
+LAUNCHER_GITHUB_TOKEN = os.environ.get("LAUNCHER_GITHUB_TOKEN", "").strip() or GITHUB_TOKEN
+LAUNCHER_REPOSITORY = os.environ.get("LAUNCHER_REPOSITORY", "damionbot/jarvis-studio-launcher.").strip()
+LAUNCHER_WORKFLOW = os.environ.get("LAUNCHER_WORKFLOW", "launch.yml").strip()
 ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 
@@ -74,22 +77,22 @@ def send_message(chat_id, text, keyboard=None):
 
 
 def dispatch_story(mode, prompt="", video_format="short"):
-    """Trigger the Reddit-story workflow with an explicit video format."""
-    if not GITHUB_TOKEN:
-        raise RuntimeError("GITHUB_TOKEN is missing from the hosting environment.")
-    if not GITHUB_REPOSITORY:
-        raise RuntimeError("GITHUB_REPOSITORY is missing from the hosting environment.")
+    """Trigger story generation on the public launcher, which checks out private source."""
+    if not LAUNCHER_GITHUB_TOKEN:
+        raise RuntimeError("LAUNCHER_GITHUB_TOKEN (or GITHUB_TOKEN) is missing from the hosting environment.")
+    if not LAUNCHER_REPOSITORY:
+        raise RuntimeError("LAUNCHER_REPOSITORY is missing from the hosting environment.")
     url = (
-        f"{GITHUB_API}/repos/{GITHUB_REPOSITORY}"
-        f"/actions/workflows/main.yml/dispatches"
+        f"{GITHUB_API}/repos/{LAUNCHER_REPOSITORY}"
+        f"/actions/workflows/{LAUNCHER_WORKFLOW}/dispatches"
     )
     headers = {
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Authorization": f"Bearer {LAUNCHER_GITHUB_TOKEN}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     payload = {
-        "ref": GITHUB_BRANCH,
+        "ref": "main",
         "inputs": {
             "mode": mode,
             "prompt": prompt[:4000],
@@ -99,7 +102,16 @@ def dispatch_story(mode, prompt="", video_format="short"):
         },
     }
     response = requests.post(url, headers=headers, json=payload, timeout=20)
-    response.raise_for_status()
+    if response.status_code >= 400:
+        detail = ""
+        try:
+            detail = response.json().get("message", "")
+        except Exception:
+            detail = response.text[:300]
+        raise RuntimeError(
+            f"Launcher dispatch failed (HTTP {response.status_code}): {detail or 'check token permissions and workflow name'}"
+        )
+    app.logger.info("Story workflow dispatched to %s/%s", LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW)
 
 
 def command_name(text):
@@ -430,9 +442,10 @@ def webhook():
     try:
         message = update.get("message")
         if message:
+            app.logger.info("Received Telegram text update (update_id=%s)", update_id)
             chat_id = str(message.get("chat", {}).get("id", ""))
             if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
-                app.logger.warning("Ignored Telegram message from an unapproved chat")
+                app.logger.warning("Ignored Telegram message from an unapproved chat (chat allowlist mismatch)")
             else:
                 handle_message(message)
     except Exception:
