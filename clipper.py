@@ -298,11 +298,9 @@ Transcript from this exact window:
 {nearby}
 
 The attached images are six frames sampled INSIDE this candidate window.
-Judge the moment according to the actual genre and context of the source. Keep it when
-there is a clear, compelling payoff or meaningful value: a surprising event, funny exchange,
-strong reaction, impressive skill, emotional beat, useful explanation, revealing quote,
-visual transformation, unusual action, or another genuinely engaging moment.
-It may be speech-led, visually-led, or both. Do not require comedy or gaming.
+Judge this as a GTA reaction Short. Keep it when there is a clear funny, surprising,
+chaotic, impressive, or otherwise entertaining GTA moment with a visible or audible payoff.
+It may be gameplay-led or reaction-led; do not require a scream.
 Reject dead air, routine footage, generic talking, unsupported interpretations, and moments
 whose value depends on context not present in the clip. Use a strict score:
 85-100 exceptional, 78-84 strong and clearly worthwhile, below 78 too weak or uncertain.
@@ -374,7 +372,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         color = r"&H0000D7FF&" if active else r"&H00FFFFFF&"
         events.append(
             f"Dialogue: 2,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
-            + rf"{{\\an5\\pos(92,{y})\\fs58\\bold1\\bord5\\shad2\\1c{color}\\3c&H00101010&}}"
+            + rf"{{\an5\pos(92,{y})\fs58\bold1\bord5\shad2\1c{color}\3c&H00101010&}}"
             + f"{rank}."
         )
     stickers = ["BRO?!", "NAHH 💀", "THAT'S CRAZY", "WILD 😭", "NO WAY"]
