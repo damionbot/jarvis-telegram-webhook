@@ -14,6 +14,7 @@ GITHUB_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 LAUNCHER_GITHUB_TOKEN = os.environ.get("LAUNCHER_GITHUB_TOKEN", "").strip() or GITHUB_TOKEN
 LAUNCHER_REPOSITORY = os.environ.get("LAUNCHER_REPOSITORY", "damionbot/jarvis-studio-launcher.").strip()
 LAUNCHER_WORKFLOW = os.environ.get("LAUNCHER_WORKFLOW", "launch.yml").strip()
+CLIPPER_WORKFLOW = os.environ.get("CLIPPER_WORKFLOW", "clipper.yml").strip()
 ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 OWNER_CLAIM_CODE = os.environ.get("OWNER_CLAIM_CODE", "").strip()
@@ -166,18 +167,30 @@ def is_authorized_message(message):
     return is_private and bool(ALLOWED_CHAT_ID) and chat_match and sender_match
 
 def dispatch_clipper(video_url):
-    """Trigger the separate AI Clipper workflow on its isolated branch."""
-    if not GITHUB_TOKEN or not GITHUB_REPOSITORY:
-        raise RuntimeError("GitHub connection is not configured on the webhook host.")
-    url = f"{GITHUB_API}/repos/{GITHUB_REPOSITORY}/actions/workflows/clipper.yml/dispatches"
+    """Trigger AI Clipper through the existing JARVIS Launcher and its secrets."""
+    if not LAUNCHER_GITHUB_TOKEN or not LAUNCHER_REPOSITORY:
+        raise RuntimeError("The JARVIS Launcher GitHub connection is not configured on the webhook host.")
+    url = (
+        f"{GITHUB_API}/repos/{LAUNCHER_REPOSITORY}"
+        f"/actions/workflows/{CLIPPER_WORKFLOW}/dispatches"
+    )
     headers = {
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Authorization": f"Bearer {LAUNCHER_GITHUB_TOKEN}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     payload = {"ref": "main", "inputs": {"video_url": video_url}}
     response = requests.post(url, headers=headers, json=payload, timeout=20)
-    response.raise_for_status()
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("message", "")
+        except Exception:
+            detail = response.text[:300]
+        raise RuntimeError(
+            f"AI Clipper launcher dispatch failed (HTTP {response.status_code}): "
+            f"{detail or 'check launcher token permissions and clipper.yml'}"
+        )
+    app.logger.info("AI Clipper dispatched to %s/%s", LAUNCHER_REPOSITORY, CLIPPER_WORKFLOW)
 
 
 def start_clip_request(chat_id):
@@ -190,7 +203,7 @@ def start_clip_request(chat_id):
         chat_id,
         "✂️ JARVIS AI Clipper\\n\\n"
         "Send a YouTube, Twitch, or Snaptube share link for a video you own or have permission to edit. "
-        "JARVIS will find multiple highlights and combine them into one vertical Short (up to 3 minutes).",
+        "JARVIS will find multiple highlights and combine them into one vertical Short (up to 60 seconds).",
         keyboard,
     )
 
@@ -358,8 +371,7 @@ def show_status(chat_id):
     """Show the latest story and clipper workflow states."""
     send_message(chat_id, "🔎 Checking JARVIS workflow status...")
     story = latest_workflow_status(LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
-    clipper_repo = GITHUB_REPOSITORY or "damionbot/jarvis-studio2"
-    clipper = latest_workflow_status(clipper_repo, "clipper.yml", GITHUB_TOKEN, "main")
+    clipper = latest_workflow_status(LAUNCHER_REPOSITORY, CLIPPER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
 
     def describe(label, result):
         if result.get("error"):
