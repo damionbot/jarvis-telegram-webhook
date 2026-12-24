@@ -373,9 +373,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             continue
         active = rank == int(clip_number)
         color = r"&H0000D7FF&" if active else r"&H00FFFFFF&"
-        raw_label = str(all_clips[rank - 1].get("description") or "Funny moment")
+        # Use the model's short, specific hook for the rank rail. Build labels
+        # word-by-word so the overlay never cuts a word in half at the right edge.
+        item = all_clips[rank - 1]
+        raw_label = str(item.get("hook") or item.get("description") or "Funny moment")
         label_words = re.findall(r"[A-Za-z0-9'!?💀😭]+", raw_label)
-        label = " ".join(label_words[:4])[:26] or "Funny moment"
+        label = ""
+        for word in label_words:
+            candidate = (label + " " + word).strip()
+            if len(candidate) > 24:
+                break
+            label = candidate
+        label = label or "Funny moment"
         events.append(
             f"Dialogue: 2,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
             + rf"{{\an4\pos(52,{y})\fs38\bold1\bord5\shad2\1c{color}\3c&H00101010&}}"
