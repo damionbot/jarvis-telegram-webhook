@@ -396,7 +396,13 @@ def handle_message(message):
         return
 
     if cmd == "/clip":
-        start_clip_request(chat_id)
+        # Accept /clip <URL> in one message so a Render restart cannot lose
+        # the pending conversation state between the command and the link.
+        argument = text.split(maxsplit=1)
+        if len(argument) > 1:
+            launch_clipper(chat_id, argument[1].strip())
+        else:
+            start_clip_request(chat_id)
         return
 
     if cmd == "/story":
@@ -452,6 +458,17 @@ def handle_message(message):
 
     state_data = user_states.get(chat_id) or {}
     state = state_data.get("state")
+
+    # Stateless fallback: if Render has restarted and cleared user_states,
+    # a pasted supported video URL still starts the clipper instead of being
+    # silently treated as an unrelated chat message.
+    if not state and text.startswith("https://"):
+        parsed_link = urllib.parse.urlparse(text)
+        link_host = (parsed_link.hostname or "").lower()
+        clip_domains = ("youtube.com", "youtu.be", "twitch.tv", "getsnap.link", "thedylink.com")
+        if any(link_host == d or link_host.endswith("." + d) for d in clip_domains):
+            launch_clipper(chat_id, text)
+            return
 
     if state == "clip_url":
         if not text:
