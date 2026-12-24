@@ -1,0 +1,120 @@
+name: JARVIS AI Clipper
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "Link to a video you own or are authorized to edit"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out AI Clipper branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Deno for YouTube JavaScript challenges
+        uses: denoland/setup-deno@v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Reclaim unused runner disk space
+        run: |
+          echo "Disk before cleanup:"
+          df -h "$GITHUB_WORKSPACE"
+          # These preinstalled SDKs/toolchains are not used by this Python/FFmpeg job.
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet /usr/local/share/boost
+          sudo apt-get clean
+          python -m pip cache purge || true
+          echo "Disk after cleanup:"
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Install FFmpeg and clipping tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install --upgrade pip
+          pip install --upgrade --pre "yt-dlp[default]" faster-whisper google-api-python-client google-auth
+          yt-dlp --version
+
+      - name: Create one multi-highlight Short
+        env:
+          CLIP_VIDEO_URL: ${{ inputs.video_url }}
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-2.5-flash
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set +e
+          (
+            while true; do
+              echo "::group::Runner resources $(date -u +%H:%M:%S) UTC"
+              free -h || true
+              df -h "$GITHUB_WORKSPACE" || true
+              if [ -r /sys/fs/cgroup/memory.current ]; then
+                echo "cgroup memory.current: $(cat /sys/fs/cgroup/memory.current)"
+                echo "cgroup memory.max: $(cat /sys/fs/cgroup/memory.max)"
+                echo "cgroup memory.events:"
+                cat /sys/fs/cgroup/memory.events || true
+              fi
+              echo "Largest processes (RSS in KB):"
+              ps -eo pid,ppid,%mem,rss,comm --sort=-rss | head -n 12
+              echo "::endgroup::"
+              sleep 15
+            done
+          ) &
+          sampler_pid=$!
+          python clipper.py
+          status=$?
+          kill "$sampler_pid" 2>/dev/null || true
+          wait "$sampler_pid" 2>/dev/null || true
+          exit "$status"
+
+      - name: Notify Telegram when the workflow fails
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FAILED_JOB: ${{ github.job }}
+        run: |
+          python - <<'PY'
+          import os, urllib.parse, urllib.request
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat:
+              print("Telegram failure alert skipped: bot token or chat ID secret is missing.")
+              raise SystemExit(0)
+          message = (
+              "❌ JARVIS AI Clipper workflow FAILED.\\n"
+              "The run stopped before completing successfully.\\n"
+              "Open the GitHub Actions run for the failing step and error details:\\n"
+              + os.environ.get("RUN_URL", "")
+          )
+          data = urllib.parse.urlencode({"chat_id": chat, "text": message}).encode()
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage", data=data
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  print("Telegram failure alert sent; HTTP", response.status)
+          except Exception as exc:
+              print("Telegram failure alert could not be sent:", str(exc)[:300])
+          PY
+
