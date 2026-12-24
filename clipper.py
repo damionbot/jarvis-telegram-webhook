@@ -124,11 +124,11 @@ def choose_highlights(rows, total_duration, source_video):
         visual_parts.append({"text": f"VIDEO FRAME at source timestamp {frame['timestamp']:.1f} seconds:"})
         visual_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": frame["data"]}})
 
-    base_prompt = f"""You are JARVIS, a skilled universal short-form video editor.
-Analyze this source as the type of video it actually is. It may be gaming, podcast, interview,
-sports, comedy, reaction, documentary, vlog, tutorial, news, music performance, animation,
-travel, animals, or another genre. Do NOT assume it is gaming or force a gaming/comedy template.
-Identify the strongest moments that would make a viewer stop scrolling and keep watching.
+    base_prompt = f"""You are JARVIS, an editor making a GTA reaction-ranking YouTube Short.
+This project is specifically about REACTING TO GTA CLIPS. The source should contain GTA gameplay
+or GTA-related reaction moments. Find the funniest, most surprising, chaotic, or skillful GTA
+moments that work as a fast reaction compilation. Do not select unrelated genres or unrelated
+footage. Identify the strongest moments that would make a viewer stop scrolling and keep watching.
 The source duration is {total_duration:.1f} seconds.
 Return JSON only as {{"title":"...","description":"...","tags":["..."],"clips":[{{"start":12.0,"end":26.0,"funny_score":92,"hook":"short hook","reason":"specific explanation of the moment and why it is compelling","evidence":"exact transcript phrase or precise visible/audio event"}}]}}.
 
@@ -360,14 +360,29 @@ Style: Default,DejaVu Sans,64,&H00FFFFFF,&H0000FFFF,&H00101010,&H90000000,-1,0,1
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events = []
-    # Show the highlight number as a small persistent marker on the right side.
-    # This labels each clip without inserting numbers into the captions.
+    # Reference-inspired ranking layout: bold fixed title, five ranks down the left,
+    # and one small rotating filler-reaction sticker. No Pumpkin character or chicken gag.
     clip_duration = max(0.1, float(clip["end"]) - float(clip["start"]))
-    side_number = f"{int(clip_number)}/{len(all_clips)}"
     events.append(
-        f"Dialogue: 1,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
-        + r"{\an5\pos(1000,960)\fs46\bord4\shad2\1c&H00FFFFFF&\3c&H00101010&}"
-        + side_number
+        f"Dialogue: 2,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
+        + r"{\an5\pos(540,82)\fs62\bold1\bord5\shad3\1c&H00FFFFFF&\3c&H00101010&}"
+        + "REACTING TO GTA CLIPS"
+    )
+    rank_y = [430, 650, 870, 1090, 1310]
+    for rank, y in enumerate(rank_y, 1):
+        active = rank == int(clip_number)
+        color = r"&H0000D7FF&" if active else r"&H00FFFFFF&"
+        events.append(
+            f"Dialogue: 2,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
+            + rf"{{\\an5\\pos(92,{y})\\fs58\\bold1\\bord5\\shad2\\1c{color}\\3c&H00101010&}}"
+            + f"{rank}."
+        )
+    stickers = ["BRO?!", "NAHH 💀", "THAT'S CRAZY", "WILD 😭", "NO WAY"]
+    sticker = stickers[(int(clip_number) - 1) % len(stickers)]
+    events.append(
+        f"Dialogue: 2,{ass_time(0.35)},{ass_time(min(clip_duration, 2.8))},Default,,0,0,0,,"
+        + r"{\an7\pos(720,330)\fs44\bold1\bord5\shad3\1c&H00FFFFFF&\3c&H000080FF&}"
+        + ass_escape(sticker)
     )
     # Use Whisper's actual word timestamps for the captions.
     words = []
@@ -410,7 +425,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def build_youtube_metadata(ai, source_meta=None):
     source_meta = source_meta or {}
-    title = re.sub(r"\s+", " ", str(ai.get("title") or "Video Highlights")).strip()[:100].rstrip()
+    title = "Reacting to GTA Clips 😂"
     raw_tags = ai.get("tags") or []
     if not isinstance(raw_tags, list): raw_tags = []
     tags, seen = [], set()
