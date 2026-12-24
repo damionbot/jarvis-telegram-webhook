@@ -31,8 +31,11 @@ def notify(message):
     req = urllib.request.Request(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", data=data)
     try:
         urllib.request.urlopen(req, timeout=30).read()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:500]
+        log("Telegram notification warning: HTTP", e.code, detail)
     except Exception as e:
-        log("Telegram notification warning:", e)
+        log("Telegram notification warning:", str(e)[:300])
 
 def gemini(prompt, temperature=0.2, extra_parts=None):
     parts = [{"text": prompt}]
