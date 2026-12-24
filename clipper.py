@@ -468,9 +468,15 @@ def read_source_metadata():
     return {}
 
 def youtube_upload(video, title, description, tags):
-    if not (YT_ID and YT_SECRET and YT_REFRESH):
-        notify("Clip ready, but YouTube auto-upload is not connected: the YouTube OAuth secrets are required.")
-        return None
+    # Publishing is required for this workflow: never report a successful
+    # clip run when the YouTube OAuth credentials are missing.
+    missing = [name for name, value in (
+        ("YOUTUBE_CLIENT_ID", YT_ID),
+        ("YOUTUBE_CLIENT_SECRET", YT_SECRET),
+        ("YOUTUBE_REFRESH_TOKEN", YT_REFRESH),
+    ) if not value]
+    if missing:
+        raise RuntimeError("YouTube auto-post is not configured; missing GitHub Actions secret(s): " + ", ".join(missing))
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import Request
     from googleapiclient.discovery import build
