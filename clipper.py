@@ -11,7 +11,7 @@ YT_ID = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
 YT_SECRET = os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip()
 YT_REFRESH = os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()
 YT_COOKIES = os.environ.get("YOUTUBE_COOKIES", "")
-MAX_SECONDS = 60
+MAX_SECONDS = 120
 WORK = pathlib.Path("clip_work")
 OUT = pathlib.Path("out")
 UA = {"User-Agent": "JARVIS-AI-Clipper/1.0"}
@@ -707,7 +707,7 @@ def main():
         final_duration=float(run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(final)]).strip())
         dimensions=run(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height,sample_aspect_ratio,display_aspect_ratio","-of","default=nw=1",str(final)])
         log("[clipper] final Shorts video properties:", dimensions.strip().replace("\n"," | "))
-        if final_duration>60.5: raise RuntimeError(f"Final Short exceeds 60 seconds ({final_duration:.1f}s).")
+        if final_duration>120.5: raise RuntimeError(f"Final Short exceeds 120 seconds ({final_duration:.1f}s).")
         if "width=1080" not in dimensions or "height=1920" not in dimensions:
             raise RuntimeError("Final upload is not 1080x1920 portrait; refusing to publish it as a Short.")
         title, desc, tags = build_youtube_metadata(ai, source_meta)
