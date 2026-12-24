@@ -166,8 +166,8 @@ def is_authorized_message(message):
     # This prevents commands from groups or any other Telegram account.
     return is_private and bool(ALLOWED_CHAT_ID) and chat_match and sender_match
 
-def dispatch_clipper(video_url):
-    """Trigger AI Clipper through the existing JARVIS Launcher and its secrets."""
+def dispatch_clipper(video_url, chat_id):
+    """Trigger AI Clipper and pass the actual requesting private chat for completion alerts."""
     if not LAUNCHER_GITHUB_TOKEN or not LAUNCHER_REPOSITORY:
         raise RuntimeError("The JARVIS Launcher GitHub connection is not configured on the webhook host.")
     url = (
@@ -179,7 +179,7 @@ def dispatch_clipper(video_url):
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    payload = {"ref": "main", "inputs": {"video_url": video_url}}
+    payload = {"ref": "main", "inputs": {"video_url": video_url, "telegram_chat_id": str(chat_id)}}
     response = requests.post(url, headers=headers, json=payload, timeout=20)
     if response.status_code >= 400:
         try:
@@ -203,7 +203,7 @@ def start_clip_request(chat_id):
         chat_id,
         "✂️ JARVIS AI Clipper\\n\\n"
         "Send a YouTube, Twitch, or Snaptube share link for a video you own or have permission to edit. "
-        "JARVIS will find multiple highlights and combine them into one vertical Short (up to 60 seconds).",
+        "JARVIS will find multiple highlights and combine them into one vertical Short (up to 120 seconds).",
         keyboard,
     )
 
@@ -236,7 +236,7 @@ def launch_clipper(chat_id, video_url):
     user_states.pop(chat_id, None)
     send_message(chat_id, "🎬 JARVIS is analysing the video and selecting multiple highlights...")
     try:
-        dispatch_clipper(video_url)
+        dispatch_clipper(video_url, chat_id)
         send_message(chat_id, "✅ JARVIS AI Clipper has started. I'll message you when the Short is ready.")
     except Exception as exc:
         send_message(chat_id, f"❌ I couldn't start the clipping workflow: {exc}")
