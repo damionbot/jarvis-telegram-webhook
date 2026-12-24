@@ -139,10 +139,10 @@ Metadata:
 
 UNIVERSAL MOMENT DISCOVERY:
 - Search the ENTIRE source for the strongest distinct moments, not just the beginning.
-- Look for meaningful peaks appropriate to this video's genre: surprising reveals, emotional reactions,
-  funny exchanges, sharp jokes, impressive skill, unexpected failures, dramatic turning points,
-  useful explanations, strong opinions, powerful quotes, unusual visuals, satisfying transformations,
-  cute/astonishing animal behavior, sports plays, or other naturally compelling events.
+- Look only for genuinely funny GTA moments: absurd NPC behaviour, ridiculous physics, unexpected ragdolls,
+  perfectly timed crashes, chaotic fails, hilarious player decisions, unexpected near-misses with a funny payoff,
+  or a clear human reaction that makes the moment funnier. Do not select ordinary driving, routine action,
+  generic impressive gameplay, or dramatic footage unless it is also clearly funny.
 - Understand the context before judging a moment. A strong clip usually has a hook/setup, the key event,
   and enough aftermath or explanation for it to make sense.
 - Use BOTH transcript and timestamped frames when available. Frames are sampled throughout the source;
@@ -156,9 +156,9 @@ UNIVERSAL MOMENT DISCOVERY:
 - Avoid repetitive moments, long dead air, introductions, greetings, filler, ads, calls to subscribe,
   and moments that need lots of missing context.
 - Return up to 8 candidates ranked by overall clip potential. Do not pad the list with weak moments.
-- Candidate duration must be 5-25 seconds; start and end must be within the source.
-- Score honestly from 0-100. 90-100 exceptional, 80-89 strong, 70-79 usable if the moment is clear,
-  below 70 should normally be rejected.
+- Candidate duration must be 18-35 seconds; start and end must be within the source. Preserve enough setup, the funny event, and the reaction/aftermath.
+- Score comedy honestly from 0-100. 90-100 genuinely hilarious and instantly understandable, 85-89 clearly funny,
+  below 85 should be rejected. Do not score ordinary driving, routine gameplay, or merely impressive skill as comedy.
 - Choose distinct, non-overlapping moments spread across the source where possible.
 - Preserve the complete key event, including enough lead-in and payoff. Preserve source order in final edit.
 - Never invent events or exaggerate what happens.
@@ -179,13 +179,13 @@ TRANSCRIPT (may be empty for videos without speech):
                 score = float(c.get("funny_score", 0))
                 reason = str(c.get("reason") or "").strip()
                 evidence = str(c.get("evidence") or "").strip()
-                if not (0 <= a < b <= total_duration and 5 <= b-a <= 25
-                        and score >= 65 and reason and evidence):
-                    if score < 65: why = "score below 65"
+                if not (0 <= a < b <= total_duration and 18 <= b-a <= 35
+                        and score >= 80 and reason and evidence):
+                    if score < 80: why = "comedy score below 80"
                     elif not reason: why = "missing comedic reason"
                     elif not evidence: why = "missing transcript evidence"
                     elif not (0 <= a < b <= total_duration): why = "invalid timestamps"
-                    else: why = "duration outside 7-22 seconds"
+                    else: why = "duration outside 18-35 seconds"
                     log(f"[clipper] {pass_name}: rejected candidate ({why}); score={score}")
                     continue
                 clean.append({
@@ -230,7 +230,7 @@ Search again for missed moments, especially loud screams, panic/shock/rage react
 shriek-laughs, and stupid gameplay decisions/fails. Prioritize these over ordinary jokes.
 Look carefully at timestamps not represented by the first candidates. A candidate may qualify
 through a scream/reaction OR a stupid action; it does not need both. Do not repeat moments
-or invent events. Keep the same 5-25 second duration and 65+ honest overall clip-potential score.
+or invent events. Keep the same 18-35 second duration and 80+ honest comedy-potential score.
 Return moments from different timestamps and genres of interest; do not repeat candidates.
 Evidence must be exact dialogue or a specific visible/audible event. Return the same JSON structure."""
         retry_data = json.loads(gemini(retry_prompt, temperature=0.25, extra_parts=visual_parts))
@@ -298,18 +298,18 @@ Transcript from this exact window:
 {nearby}
 
 The attached images are six frames sampled INSIDE this candidate window.
-Judge this as a GTA reaction Short. Keep it when there is a clear funny, surprising,
-chaotic, impressive, or otherwise entertaining GTA moment with a visible or audible payoff.
-It may be gameplay-led or reaction-led; do not require a scream.
-Reject dead air, routine footage, generic talking, unsupported interpretations, and moments
-whose value depends on context not present in the clip. Use a strict score:
-85-100 exceptional, 78-84 strong and clearly worthwhile, below 78 too weak or uncertain.
-Keep only at 78 or higher."""
+Judge this as a comedy-first GTA reaction Short. Keep ONLY a genuinely funny moment with a clear setup,
+comic event, and payoff/reaction. Examples: absurd NPC behaviour, ridiculous physics/ragdolls,
+unexpected crashes, hilarious fails, chaotic player decisions, or a clearly funny reaction.
+Do NOT keep a clip merely because it is impressive, dramatic, fast, or visually interesting.
+Reject routine driving/action, dead air, generic talking, and moments that need missing context.
+Use a strict comedy score: 90-100 hilarious, 85-89 clearly funny, below 85 reject.
+Keep only at 85 or higher. Preserve enough lead-in and aftermath for the joke to land."""
         try:
             verdict = json.loads(gemini(check_prompt, temperature=0.1, extra_parts=frame_parts))
             score = float(verdict.get("score", 0))
             reason = str(verdict.get("reason") or "").strip()
-            keep = verdict.get("keep") is True and score >= 78 and reason
+            keep = verdict.get("keep") is True and score >= 85 and reason
             log(f"[clipper] QUALITY GATE clip {number}: {'KEEP' if keep else 'REJECT'}; score={score}; {reason}")
             if keep:
                 clip["funny_score"] = score
@@ -368,12 +368,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     )
     rank_y = [430, 650, 870, 1090, 1310]
     for rank, y in enumerate(rank_y, 1):
+        if rank > len(all_clips):
+            continue
         active = rank == int(clip_number)
         color = r"&H0000D7FF&" if active else r"&H00FFFFFF&"
+        raw_label = str(all_clips[rank - 1].get("description") or "Funny moment")
+        label_words = re.findall(r"[A-Za-z0-9'!?💀😭]+", raw_label)
+        label = " ".join(label_words[:4])[:26] or "Funny moment"
         events.append(
             f"Dialogue: 2,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
-            + rf"{{\an5\pos(92,{y})\fs58\bold1\bord5\shad2\1c{color}\3c&H00101010&}}"
-            + f"{rank}."
+            + rf"{{\an4\pos(52,{y})\fs38\bold1\bord5\shad2\1c{color}\3c&H00101010&}}"
+            + f"{rank}. {ass_escape(label)}"
         )
     stickers = ["BRO?!", "NAHH 💀", "THAT'S CRAZY", "WILD 😭", "NO WAY"]
     sticker = stickers[(int(clip_number) - 1) % len(stickers)]
