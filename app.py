@@ -161,7 +161,9 @@ def is_authorized_message(message):
         "Telegram auth diagnostic: chat_type=%s configured_id_present=%s chat_match=%s sender_match=%s sender_present=%s",
         chat.get("type", "missing"), bool(ALLOWED_CHAT_ID), chat_match, sender_match, bool(sender_id),
     )
-    return is_private and (chat_match or sender_match)
+    # Require the configured owner ID to match BOTH the private chat and sender.
+    # This prevents commands from groups or any other Telegram account.
+    return is_private and bool(ALLOWED_CHAT_ID) and chat_match and sender_match
 
 def dispatch_clipper(video_url):
     """Trigger the separate AI Clipper workflow on its isolated branch."""
