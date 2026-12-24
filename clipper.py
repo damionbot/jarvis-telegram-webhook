@@ -126,8 +126,8 @@ def choose_highlights(rows, total_duration, source_video):
 
     base_prompt = f"""You are JARVIS, an editor making a GTA reaction-ranking YouTube Short.
 This project is specifically about REACTING TO GTA CLIPS. The source should contain GTA gameplay
-or GTA-related reaction moments. Find the funniest, most surprising, chaotic, or skillful GTA
-moments that work as a fast reaction compilation. Do not select unrelated genres or unrelated
+or GTA-related reaction moments. Find ONLY genuinely funny GTA moments that work as a comedy reaction compilation. A surprising or chaotic
+moment qualifies only when the actual payoff is funny; impressive skill alone does not qualify. Do not select unrelated genres or unrelated
 footage. Identify the strongest moments that would make a viewer stop scrolling and keep watching.
 The source duration is {total_duration:.1f} seconds.
 Return JSON only as {{"title":"...","description":"...","tags":["..."],"clips":[{{"start":12.0,"end":26.0,"funny_score":92,"hook":"short hook","reason":"specific explanation of the moment and why it is compelling","evidence":"exact transcript phrase or precise visible/audio event"}}]}}.
@@ -152,7 +152,7 @@ UNIVERSAL MOMENT DISCOVERY:
 - Evidence must be either an exact short transcript phrase or a specific observable event from the supplied
   frames/audio. State what is actually visible/audible; do not make unsupported assumptions.
 - Do not reward loudness, fast cuts, dramatic music or random movement by themselves. Judge whether the
-  moment has genuine entertainment, information, emotion, surprise, skill or visual value.
+  moment has genuine comedic value. Surprise or chaos only counts when it creates a clear funny payoff.
 - Avoid repetitive moments, long dead air, introductions, greetings, filler, ads, calls to subscribe,
   and moments that need lots of missing context.
 - Return up to 8 candidates ranked by overall clip potential. Do not pad the list with weak moments.
@@ -180,8 +180,8 @@ TRANSCRIPT (may be empty for videos without speech):
                 reason = str(c.get("reason") or "").strip()
                 evidence = str(c.get("evidence") or "").strip()
                 if not (0 <= a < b <= total_duration and 18 <= b-a <= 35
-                        and score >= 80 and reason and evidence):
-                    if score < 80: why = "comedy score below 80"
+                        and score >= 85 and reason and evidence):
+                    if score < 85: why = "comedy score below 85"
                     elif not reason: why = "missing comedic reason"
                     elif not evidence: why = "missing transcript evidence"
                     elif not (0 <= a < b <= total_duration): why = "invalid timestamps"
@@ -226,13 +226,14 @@ TRANSCRIPT (may be empty for videos without speech):
         retry_prompt = base_prompt + """
 
 SECOND SEARCH:
-Search again for missed moments, especially loud screams, panic/shock/rage reactions,
-shriek-laughs, and stupid gameplay decisions/fails. Prioritize these over ordinary jokes.
-Look carefully at timestamps not represented by the first candidates. A candidate may qualify
-through a scream/reaction OR a stupid action; it does not need both. Do not repeat moments
-or invent events. Keep the same 18-35 second duration and 80+ honest comedy-potential score.
-Return moments from different timestamps and genres of interest; do not repeat candidates.
-Evidence must be exact dialogue or a specific visible/audible event. Return the same JSON structure."""
+Search the entire source again for genuinely funny GTA moments missed by the first pass.
+Prioritize absurd NPC behaviour, ridiculous physics/ragdolls, perfectly timed crashes, hilarious fails,
+stupid player decisions, and reactions that are funny because of what visibly happened.
+A scream or loud reaction by itself is NOT enough; it must have a clear comedic setup and payoff.
+Look carefully at timestamps not represented by the first candidates. Do not repeat moments or invent events.
+Keep the same 18-35 second duration and 85+ honest comedy-potential score.
+Return moments from different timestamps. Evidence must be exact dialogue or a specific visible/audible event.
+Return the same JSON structure."""
         retry_data = json.loads(gemini(retry_prompt, temperature=0.25, extra_parts=visual_parts))
         retry_selected = parse_candidates(retry_data, "second search")
         combined = sorted(selected + retry_selected,
