@@ -27,9 +27,9 @@ GITHUB_API = "https://api.github.com"
 
 
 def register_webhook():
-    """Register this Render endpoint with Telegram using the token stored on Render."""
+    """Register the endpoint and log safe Telegram delivery diagnostics."""
     if not BOT_TOKEN:
-        app.logger.error("Cannot register Telegram webhook: TELEGRAM_BOT_TOKEN is missing")
+        print("TELEGRAM_DIAGNOSTIC: TELEGRAM_BOT_TOKEN is missing", flush=True)
         return
 
     payload = {"url": WEBHOOK_URL}
@@ -40,15 +40,41 @@ def register_webhook():
         response = requests.post(f"{API}/setWebhook", json=payload, timeout=20)
         response.raise_for_status()
         result = response.json()
-        if result.get("ok"):
-            app.logger.info("Telegram webhook registration confirmed")
-        else:
-            app.logger.error(
-                "Telegram webhook registration failed: %s",
-                result.get("description", "unknown Telegram API error"),
-            )
-    except Exception:
-        app.logger.exception("Telegram webhook registration request failed")
+        print(
+            "TELEGRAM_DIAGNOSTIC: setWebhook ok=%s description=%s endpoint=%s"
+            % (result.get("ok"), result.get("description", ""), WEBHOOK_URL),
+            flush=True,
+        )
+
+        info_response = requests.get(f"{API}/getWebhookInfo", timeout=20)
+        info_response.raise_for_status()
+        info_result = info_response.json()
+        info = info_result.get("result") or {}
+        print(
+            "TELEGRAM_DIAGNOSTIC: getWebhookInfo ok=%s url=%s pending_update_count=%s "
+            "last_error_date=%s last_error_message=%s"
+            % (
+                info_result.get("ok"),
+                info.get("url", ""),
+                info.get("pending_update_count", 0),
+                info.get("last_error_date", ""),
+                info.get("last_error_message", ""),
+            ),
+            flush=True,
+        )
+    except requests.RequestException as exc:
+        # Never print request URLs or exception text: Telegram API URLs contain the bot token.
+        print(
+            "TELEGRAM_DIAGNOSTIC: Telegram API network/HTTP failure type=%s status=%s"
+            % (type(exc).__name__, getattr(getattr(exc, "response", None), "status_code", None)),
+            flush=True,
+        )
+    except Exception as exc:
+        print(
+            "TELEGRAM_DIAGNOSTIC: unexpected registration failure type=%s"
+            % type(exc).__name__,
+            flush=True,
+        )
 
 
 # Gunicorn imports this module when the Render service starts. Registration is
