@@ -173,7 +173,7 @@ def dispatch_clipper(video_url):
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    payload = {"ref": "ai-clipper", "inputs": {"video_url": video_url}}
+    payload = {"ref": "main", "inputs": {"video_url": video_url}}
     response = requests.post(url, headers=headers, json=payload, timeout=20)
     response.raise_for_status()
 
@@ -357,7 +357,7 @@ def show_status(chat_id):
     send_message(chat_id, "🔎 Checking JARVIS workflow status...")
     story = latest_workflow_status(LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
     clipper_repo = GITHUB_REPOSITORY or "damionbot/jarvis-studio2"
-    clipper = latest_workflow_status(clipper_repo, "clipper.yml", GITHUB_TOKEN, "ai-clipper")
+    clipper = latest_workflow_status(clipper_repo, "clipper.yml", GITHUB_TOKEN, "main")
 
     def describe(label, result):
         if result.get("error"):
