@@ -160,7 +160,7 @@ UNIVERSAL MOMENT DISCOVERY:
 - Score comedy honestly from 0-100. 90-100 genuinely hilarious and instantly understandable, 85-89 clearly funny,
   below 85 should be rejected. Do not score ordinary driving, routine gameplay, or merely impressive skill as comedy.
 - Choose distinct, non-overlapping moments spread across the source where possible.
-- Preserve the complete key event, including enough lead-in and payoff. Preserve source order in final edit.
+- Preserve the complete key event, including enough lead-in and payoff. Rank selected moments by verified comedy score, strongest first, so the opening clip has the best chance of stopping the scroll.
 - Never invent events or exaggerate what happens.
 - Hooks should be natural and specific, 2-4 words, not generic clickbait.
 - Titles/descriptions must not claim affiliation or call content official.
@@ -331,7 +331,8 @@ Keep only at 85 or higher. Preserve enough lead-in and aftermath for the joke to
         selected.append(candidate)
         if len(selected) == 5:
             break
-    selected.sort(key=lambda x:x["start"])
+    # Lead with the strongest verified joke, not the earliest source timestamp.
+    selected.sort(key=lambda x:x["funny_score"], reverse=True)
     if not selected:
         raise RuntimeError(
             "No highlight passed final verification. Nothing was published; JARVIS will not pad the Short."
