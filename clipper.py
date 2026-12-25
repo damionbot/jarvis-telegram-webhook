@@ -391,11 +391,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             + rf"{{\an4\pos(52,{y})\fs38\bold1\bord5\shad2\1c{color}\3c&H00101010&}}"
             + f"{rank}. {ass_escape(label)}"
         )
+    # Make the opening immediately specific to this moment instead of relying
+    # on a generic intro. Keep the hook brief so it does not cover the gameplay.
+    hook = str(clip.get("hook") or "WAIT FOR IT").strip().upper()
+    hook = " ".join(hook.split())[:28]
+    if hook:
+        events.append(
+            f"Dialogue: 3,{ass_time(0.15)},{ass_time(min(clip_duration, 2.2))},Default,,0,0,0,,"
+            + r"{\\an5\\pos(540,285)\\fs54\\bold1\\bord6\\shad3\\1c&H0000FFFF&\\3c&H00101010&}"
+            + ass_escape(hook)
+        )
     stickers = ["BRO?!", "NAHH 💀", "THAT'S CRAZY", "WILD 😭", "NO WAY"]
     sticker = stickers[(int(clip_number) - 1) % len(stickers)]
     events.append(
         f"Dialogue: 2,{ass_time(0.35)},{ass_time(min(clip_duration, 2.8))},Default,,0,0,0,,"
-        + r"{\an7\pos(720,330)\fs44\bold1\bord5\shad3\1c&H00FFFFFF&\3c&H000080FF&}"
+        + r"{\\an7\\pos(820,390)\\fs40\\bold1\\bord5\\shad3\\1c&H00FFFFFF&\\3c&H000080FF&}"
         + ass_escape(sticker)
     )
     # Use Whisper's actual word timestamps for the captions.
