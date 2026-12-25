@@ -666,7 +666,6 @@ def main():
     try:
         notify("🎬 JARVIS Clipper received your link. Checking the source and finding highlights...")
         source=WORK/"source.mp4"
-        source_url = normalize_source_url(URL)
         # Download only into the temporary workspace. The source is deleted as
         # soon as all selected clips have been rendered.
         if TG_FILE_ID:
