@@ -7,6 +7,7 @@ GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TG_CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+TG_FILE_ID = os.environ.get("TELEGRAM_FILE_ID", "").strip()
 YT_ID = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
 YT_SECRET = os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip()
 YT_REFRESH = os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()
@@ -124,13 +125,10 @@ def choose_highlights(rows, total_duration, source_video):
         visual_parts.append({"text": f"VIDEO FRAME at source timestamp {frame['timestamp']:.1f} seconds:"})
         visual_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": frame["data"]}})
 
-    base_prompt = f"""You are JARVIS, an editor making a GTA reaction-ranking YouTube Short.
-This project is specifically about REACTING TO GTA CLIPS. The source should contain GTA gameplay
-or GTA-related reaction moments. Find ONLY genuinely funny GTA moments that work as a comedy reaction compilation. A surprising or chaotic
-moment qualifies only when the actual payoff is funny; impressive skill alone does not qualify. Do not select unrelated genres or unrelated
-footage. Identify the strongest moments that would make a viewer stop scrolling and keep watching.
+    base_prompt = f"""You are JARVIS, a universal short-form video editor. First identify the actual subject and category from the frames and transcript. Never assume GTA or any particular game.
+Recognize the actual content type, then select the strongest moments that fit it: funny, surprising, skillful, emotional, informative, or visually compelling. Do not force comedy onto serious or educational content. Never invent events.
 The source duration is {total_duration:.1f} seconds.
-Return JSON only as {{"title":"...","description":"...","tags":["..."],"clips":[{{"start":12.0,"end":26.0,"funny_score":92,"hook":"short hook","reason":"specific explanation of the moment and why it is compelling","evidence":"exact transcript phrase or precise visible/audio event"}}]}}.
+Return JSON only as {{"subject":"short accurate content category","title":"...","description":"...","tags":["..."],"clips":[{{"start":12.0,"end":26.0,"funny_score":92,"hook":"short hook","reason":"specific explanation of the moment and why it is compelling","evidence":"exact transcript phrase or precise visible/audio event"}}]}}.
 
 Metadata:
 - Write an accurate, engaging Shorts title (max 90 characters) based only on this source.
@@ -139,10 +137,7 @@ Metadata:
 
 UNIVERSAL MOMENT DISCOVERY:
 - Search the ENTIRE source for the strongest distinct moments, not just the beginning.
-- Look only for genuinely funny GTA moments: absurd NPC behaviour, ridiculous physics, unexpected ragdolls,
-  perfectly timed crashes, chaotic fails, hilarious player decisions, unexpected near-misses with a funny payoff,
-  or a clear human reaction that makes the moment funnier. Do not select ordinary driving, routine action,
-  generic impressive gameplay, or dramatic footage unless it is also clearly funny.
+- Look for moments that best fit the recognized subject: funny mishaps, surprising reveals, skillful plays, strong reactions, useful demonstrations, or compelling story beats. Do not force jokes when the source is not comedy-focused.
 - Understand the context before judging a moment. A strong clip usually has a hook/setup, the key event,
   and enough aftermath or explanation for it to make sense.
 - Use BOTH transcript and timestamped frames when available. Frames are sampled throughout the source;
@@ -226,10 +221,7 @@ TRANSCRIPT (may be empty for videos without speech):
         retry_prompt = base_prompt + """
 
 SECOND SEARCH:
-Search the entire source again for genuinely funny GTA moments missed by the first pass.
-Prioritize absurd NPC behaviour, ridiculous physics/ragdolls, perfectly timed crashes, hilarious fails,
-stupid player decisions, and reactions that are funny because of what visibly happened.
-A scream or loud reaction by itself is NOT enough; it must have a clear comedic setup and payoff.
+Search the entire source again for strong moments missed by the first pass. Match the recognized subject and tone. Prioritize clear payoffs, surprising events, useful demonstrations, memorable reactions, or standout action.
 Look carefully at timestamps not represented by the first candidates. Do not repeat moments or invent events.
 Keep the same 18-35 second duration and 85+ honest comedy-potential score.
 Return moments from different timestamps. Evidence must be exact dialogue or a specific visible/audible event.
@@ -299,13 +291,7 @@ Transcript from this exact window:
 {nearby}
 
 The attached images are six frames sampled INSIDE this candidate window.
-Judge this as a comedy-first GTA reaction Short. Keep ONLY a genuinely funny moment with a clear setup,
-comic event, and payoff/reaction. Examples: absurd NPC behaviour, ridiculous physics/ragdolls,
-unexpected crashes, hilarious fails, chaotic player decisions, or a clearly funny reaction.
-Do NOT keep a clip merely because it is impressive, dramatic, fast, or visually interesting.
-Reject routine driving/action, dead air, generic talking, and moments that need missing context.
-Use a strict comedy score: 90-100 hilarious, 85-89 clearly funny, below 85 reject.
-Keep only at 85 or higher. Preserve enough lead-in and aftermath for the joke to land."""
+Judge this as a universal short-form highlight. Match the recognized subject and tone. Keep only a moment with a clear payoff or meaningful highlight: comedy, surprise, skill, emotion, useful information, or story. Reject dead air, generic talking, repetitive action, and moments needing missing context. Score overall viewer interest from 0-100; keep only at 85 or higher. Preserve enough lead-in and aftermath for the moment to land."""
         try:
             verdict = json.loads(gemini(check_prompt, temperature=0.1, extra_parts=frame_parts))
             score = float(verdict.get("score", 0))
@@ -337,6 +323,10 @@ Keep only at 85 or higher. Preserve enough lead-in and aftermath for the joke to
         raise RuntimeError(
             "No highlight passed final verification. Nothing was published; JARVIS will not pad the Short."
         )
+    subject = str(data.get("subject") or "VIDEO HIGHLIGHTS").strip()[:34]
+    for clip in selected:
+        clip["subject"] = subject
+    log(f"[clipper] recognized source category: {subject}")
     log(f"[clipper] {len(selected)} final highlights passed dense universal quality verification")
     return data, selected
 def ass_time(seconds):
@@ -366,7 +356,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events.append(
         f"Dialogue: 2,{ass_time(0)},{ass_time(clip_duration)},Default,,0,0,0,,"
         + r"{\an5\pos(540,82)\fs62\bold1\bord5\shad3\1c&H00FFFFFF&\3c&H00101010&}"
-        + "REACTING TO GTA CLIPS"
+        + ass_escape(str(clip.get("subject") or "VIDEO HIGHLIGHTS").strip().upper()[:34])
     )
     rank_y = [430, 650, 870, 1090, 1310]
     for rank, y in enumerate(rank_y, 1):
@@ -449,7 +439,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def build_youtube_metadata(ai, source_meta=None):
     source_meta = source_meta or {}
-    title = "Reacting to GTA Clips 😂"
+    title = str(ai.get("title") or "Best Moments From This Video").strip()[:90]
     raw_tags = ai.get("tags") or []
     if not isinstance(raw_tags, list): raw_tags = []
     tags, seen = [], set()
