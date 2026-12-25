@@ -632,8 +632,35 @@ def normalize_source_url(raw_url):
 
     return raw_url
 
+def download_telegram_video(destination):
+    if not TG_FILE_ID:
+        raise RuntimeError("Missing video link or Telegram video upload.")
+    if not TG_TOKEN:
+        raise RuntimeError("Telegram bot token is required to download the uploaded video.")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TG_TOKEN}/getFile",
+        data=urllib.parse.urlencode({"file_id": TG_FILE_ID}).encode(),
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read())
+    if not result.get("ok"):
+        raise RuntimeError("Telegram could not locate the uploaded video.")
+    file_path = (result.get("result") or {}).get("file_path")
+    if not file_path:
+        raise RuntimeError("Telegram did not return a downloadable video path.")
+    download_url = f"https://api.telegram.org/file/bot{TG_TOKEN}/{file_path}"
+    with urllib.request.urlopen(download_url, timeout=180) as response:
+        with open(destination, "wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
+    log("[clipper] Telegram video upload downloaded successfully")
+
+
 def main():
-    if not URL: raise RuntimeError("Missing video link.")
+    if not URL and not TG_FILE_ID: raise RuntimeError("Missing video link or Telegram upload.")
     if not GEMINI_KEY: raise RuntimeError("GEMINI_API_KEY is required for highlight selection.")
     WORK.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
     try:
@@ -642,26 +669,30 @@ def main():
         source_url = normalize_source_url(URL)
         # Download only into the temporary workspace. The source is deleted as
         # soon as all selected clips have been rendered.
-        download_args = [
-            "yt-dlp", "--no-playlist",
-            "--retries", "5", "--extractor-retries", "5", "--fragment-retries", "10",
-            "--retry-sleep", "http:exp=5:60", "--sleep-requests", "1.5",
-            "--force-ipv4", "--remote-components", "ejs:github", "--write-info-json",
-            "--format", "bv*[height<=1080]+ba/b[height<=1080]",
-            "--merge-output-format", "mp4", "--output", str(source)
-        ]
-        cookie_file = None
-        if YT_COOKIES.strip():
-            cookie_file = WORK / "youtube_cookies.txt"
-            cookie_file.write_text(YT_COOKIES.strip() + "\n", encoding="utf-8")
-            cookie_file.chmod(0o600)
-            download_args.extend(["--cookies", str(cookie_file)])
-            log("[clipper] YouTube cookie authentication enabled (cookie contents hidden)")
-        try:
-            run(download_args + [source_url], timeout=3600)
-        finally:
-            if cookie_file and cookie_file.exists():
-                cookie_file.unlink()
+        if TG_FILE_ID:
+            download_telegram_video(source)
+        else:
+            source_url = normalize_source_url(URL)
+            download_args = [
+                "yt-dlp", "--no-playlist",
+                "--retries", "5", "--extractor-retries", "5", "--fragment-retries", "10",
+                "--retry-sleep", "http:exp=5:60", "--sleep-requests", "1.5",
+                "--force-ipv4", "--remote-components", "ejs:github", "--write-info-json",
+                "--format", "bv*[height<=1080]+ba/b[height<=1080]",
+                "--merge-output-format", "mp4", "--output", str(source)
+            ]
+            cookie_file = None
+            if YT_COOKIES.strip():
+                cookie_file = WORK / "youtube_cookies.txt"
+                cookie_file.write_text(YT_COOKIES.strip() + "\\n", encoding="utf-8")
+                cookie_file.chmod(0o600)
+                download_args.extend(["--cookies", str(cookie_file)])
+                log("[clipper] YouTube cookie authentication enabled (cookie contents hidden)")
+            try:
+                run(download_args + [source_url], timeout=3600)
+            finally:
+                if cookie_file and cookie_file.exists():
+                    cookie_file.unlink()
         source_meta = read_source_metadata()
         if not source.exists():
             candidates=list(WORK.glob("source.*"))
