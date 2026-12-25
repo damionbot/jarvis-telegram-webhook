@@ -166,7 +166,7 @@ def is_authorized_message(message):
     # This prevents commands from groups or any other Telegram account.
     return is_private and bool(ALLOWED_CHAT_ID) and chat_match and sender_match
 
-def dispatch_clipper(video_url, chat_id):
+def dispatch_clipper(video_url, chat_id, telegram_file_id=""):
     """Trigger AI Clipper and pass the actual requesting private chat for completion alerts."""
     if not LAUNCHER_GITHUB_TOKEN or not LAUNCHER_REPOSITORY:
         raise RuntimeError("The JARVIS Launcher GitHub connection is not configured on the webhook host.")
@@ -179,7 +179,11 @@ def dispatch_clipper(video_url, chat_id):
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    payload = {"ref": "main", "inputs": {"video_url": video_url, "telegram_chat_id": str(chat_id)}}
+    payload = {"ref": "main", "inputs": {
+        "video_url": video_url or "",
+        "telegram_chat_id": str(chat_id),
+        "telegram_file_id": telegram_file_id or "",
+    }}
     response = requests.post(url, headers=headers, json=payload, timeout=20)
     if response.status_code >= 400:
         try:
@@ -578,7 +582,7 @@ def webhook():
     try:
         message = update.get("message")
         if message:
-            app.logger.info("Received Telegram text update (update_id=%s)", update_id)
+            app.logger.info("Received Telegram update (update_id=%s)", update_id)
             chat = message.get("chat") or {}
             incoming_text = (message.get("text") or "").strip()
             parts = incoming_text.split()
@@ -604,7 +608,25 @@ def webhook():
             elif not is_authorized_message(message):
                 app.logger.warning("Ignored Telegram message from an unapproved sender or non-private chat")
             else:
-                handle_message(message)
+                media = message.get("video") or message.get("document")
+                media_mime = str((media or {}).get("mime_type") or "")
+                is_video_upload = bool(message.get("video")) or (
+                    bool(message.get("document")) and media_mime.startswith("video/")
+                )
+                if is_video_upload:
+                    media = media or {}
+                    file_id = str(media.get("file_id") or "")
+                    file_size = int(media.get("file_size") or 0)
+                    if not file_id:
+                        send_message(str(chat.get("id")), "I couldn't read that video attachment. Please try sending it again.")
+                    elif file_size > 20 * 1024 * 1024:
+                        send_message(str(chat.get("id")), "That upload is over Telegram's 20 MB bot-download limit. Please send a supported video link instead.")
+                    else:
+                        send_message(str(chat.get("id")), "🎬 Video received! JARVIS is identifying the content and preparing your clips...")
+                        dispatch_clipper("", str(chat.get("id")), file_id)
+                        send_message(str(chat.get("id")), "✅ Your uploaded video has been sent to Clipper 2.")
+                else:
+                    handle_message(message)
     except Exception:
         if update_id is not None:
             with update_lock:
