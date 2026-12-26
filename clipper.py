@@ -464,19 +464,24 @@ def build_youtube_metadata(ai, source_meta=None):
             add_tag(fallback)
     description = re.sub(r"\s+", " ", str(ai.get("description") or "Highlights and memorable moments from the source video.")).strip()
     if streamer: description += "\n\nStreamer: " + streamer
-    hashtags = []
-    if streamer:
-        words = re.findall(r"[A-Za-z0-9]+", streamer)
-        if words: hashtags.append("#" + "".join(w.title() for w in words[:5]))
-    hashtags.append("#Shorts")
+
+    # Keep the actual YouTube metadata tags visible in the public description too.
+    visible_tags = ", ".join(tags[:15])
+    if visible_tags:
+        description += "\n\nTags: " + visible_tags
+
+    # Visible reach hashtags plus one subject-specific hashtag.
+    hashtags = ["#Shorts", "#FYP", "#Viral", "#Trending"]
     for tag in tags:
         words = re.findall(r"[A-Za-z0-9]+", tag)
         if words:
             candidate = "#" + "".join(w.title() for w in words[:4])
-            if candidate.casefold() not in {x.casefold() for x in hashtags}: hashtags.append(candidate)
-        if len(hashtags) >= 3: break
+            if candidate.casefold() not in {x.casefold() for x in hashtags}:
+                hashtags.append(candidate)
+                break
     hashtag_line = " ".join(hashtags)
-    if hashtag_line.casefold() not in description.casefold(): description = (description + "\n\n" + hashtag_line).strip()
+    if hashtag_line.casefold() not in description.casefold():
+        description = (description + "\n\n" + hashtag_line).strip()
     return title, description[:5000], tags
 
 
