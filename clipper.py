@@ -87,7 +87,7 @@ def transcribe(video):
     log(f"[clipper] transcription complete: {len(rows)} speech segments in {time.monotonic()-started:.1f}s")
     return rows
 
-def sample_visual_frames(video, total_duration, max_frames=48):
+def sample_visual_frames(video, total_duration, max_frames=64):
     """Sample the full source more densely for fast visual moments and varied video types."""
     frames = []
     count = min(max_frames, max(10, int(total_duration // 5)))
@@ -258,8 +258,8 @@ Return the same JSON structure."""
     for number, clip in enumerate(selected, 1):
         duration = clip["end"] - clip["start"]
         frame_parts = []
-        for frame_index in range(6):
-            timestamp = clip["start"] + duration * ((frame_index + 0.5) / 6)
+        for frame_index in range(12):
+            timestamp = clip["start"] + duration * ((frame_index + 0.5) / 12)
             try:
                 shot = subprocess.run(
                     ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", str(timestamp),
@@ -291,7 +291,7 @@ Initial explanation: {clip["description"]}.
 Transcript from this exact window:
 {nearby}
 
-The attached images are six frames sampled INSIDE this candidate window.
+The attached images are twelve frames sampled evenly INSIDE this candidate window. Use all twelve to check continuity, context, the key event, and the payoff; do not judge from one isolated frame.
 Judge this as a universal short-form highlight. Match the recognized subject and tone. Keep only a moment with a clear payoff or meaningful highlight appropriate to its category: comedy, surprise, skill, emotion, useful information, or story. Do not require comedy. Reject dead air, generic talking, repetitive action, and moments needing missing context. Score overall viewer interest from 0-100; keep only at 80 or higher. Preserve enough lead-in and aftermath for the moment to land."""
         try:
             verdict = json.loads(gemini(check_prompt, temperature=0.1, extra_parts=frame_parts))
