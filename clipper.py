@@ -128,7 +128,7 @@ def choose_highlights(rows, total_duration, source_video):
     base_prompt = f"""You are JARVIS, a universal short-form video editor. First identify the actual subject and category from the frames and transcript. Never assume GTA or any particular game.
 Recognize the actual content type, then select the strongest moments that fit it: funny, surprising, skillful, emotional, informative, or visually compelling. Do not force comedy onto serious or educational content. Never invent events.
 The source duration is {total_duration:.1f} seconds.
-Return JSON only as {{"subject":"short accurate content category","title":"...","description":"...","tags":["..."],"clips":[{{"start":12.0,"end":26.0,"funny_score":92,"hook":"short hook","reason":"specific explanation of the moment and why it is compelling","evidence":"exact transcript phrase or precise visible/audio event"}}]}}.
+Return JSON only as {{"subject":"short accurate content category","title":"...","description":"...","tags":["..."],"clips":[{{"start":12.0,"end":26.0,"interest_score":92,"hook":"short specific hook","reason":"specific explanation of the moment and why viewers would care","evidence":"exact transcript phrase or precise visible/audio event"}}]}}.
 
 Metadata:
 - Write an accurate, engaging Shorts title (max 90 characters) based only on this source.
@@ -151,11 +151,12 @@ UNIVERSAL MOMENT DISCOVERY:
 - Avoid repetitive moments, long dead air, introductions, greetings, filler, ads, calls to subscribe,
   and moments that need lots of missing context.
 - Return up to 8 candidates ranked by overall clip potential. Do not pad the list with weak moments.
-- Candidate duration must be 18-35 seconds; start and end must be within the source. Preserve enough setup, the funny event, and the reaction/aftermath.
-- Score comedy honestly from 0-100. 90-100 genuinely hilarious and instantly understandable, 85-89 clearly funny,
-  below 85 should be rejected. Do not score ordinary driving, routine gameplay, or merely impressive skill as comedy.
-- Choose distinct, non-overlapping moments spread across the source where possible.
-- Preserve the complete key event, including enough lead-in and payoff. Rank selected moments by verified comedy score, strongest first, so the opening clip has the best chance of stopping the scroll.
+- Candidate duration must be 12-35 seconds; start and end must be within the source. Keep the shortest window that still includes the hook, complete key event, and payoff or useful conclusion.
+- Score overall short-form viewer interest from 0-100, based on the actual content category: 90-100 exceptional and instantly compelling; 85-89 very strong; 80-84 solid and understandable; below 80 reject. Comedy is only one possible strength; do not require a joke or label ordinary content as comedy.
+- A candidate must have a clear opening reason to keep watching, a meaningful event or insight, and a satisfying payoff, reveal, reaction, or conclusion. Reject clips that are merely loud, visually busy, routine, repetitive, confusing, or dependent on context outside the window.
+- Prefer moments with a specific, easy-to-understand premise and a visible or audible change/event. For tutorials or educational videos, keep a complete useful tip or demonstration; for stories, keep a meaningful turning point; for gameplay/sports, keep the decisive play and reaction; for comedy, keep the setup and punchline.
+- Choose distinct moments from different parts of the source where possible. Avoid near-duplicates and adjacent fragments of the same event.
+- Preserve the complete key event, including enough lead-in and payoff. Rank selected moments by verified overall viewer-interest score, strongest first, so the opening clip has the best chance of stopping the scroll.
 - Never invent events or exaggerate what happens.
 - Hooks should be natural and specific, 2-4 words, not generic clickbait.
 - Titles/descriptions must not claim affiliation or call content official.
@@ -171,20 +172,20 @@ TRANSCRIPT (may be empty for videos without speech):
         for c in candidates:
             try:
                 a, b = float(c["start"]), float(c["end"])
-                score = float(c.get("funny_score", 0))
+                score = float(c.get("interest_score", 0))
                 reason = str(c.get("reason") or "").strip()
                 evidence = str(c.get("evidence") or "").strip()
-                if not (0 <= a < b <= total_duration and 18 <= b-a <= 35
-                        and score >= 85 and reason and evidence):
-                    if score < 85: why = "comedy score below 85"
+                if not (0 <= a < b <= total_duration and 12 <= b-a <= 35
+                        and score >= 80 and reason and evidence):
+                    if score < 85: why = "viewer-interest score below 80"
                     elif not reason: why = "missing comedic reason"
                     elif not evidence: why = "missing transcript evidence"
                     elif not (0 <= a < b <= total_duration): why = "invalid timestamps"
-                    else: why = "duration outside 18-35 seconds"
+                    else: why = "duration outside 12-35 seconds"
                     log(f"[clipper] {pass_name}: rejected candidate ({why}); score={score}")
                     continue
                 clean.append({
-                    "start":a, "end":b, "funny_score":score,
+                    "start":a, "end":b, "interest_score":score,
                     "hook":str(c.get("hook") or "HIGHLIGHT").strip()[:48],
                     "description":reason[:120],
                     "evidence":evidence[:180]
@@ -192,7 +193,7 @@ TRANSCRIPT (may be empty for videos without speech):
             except Exception as exc:
                 log(f"[clipper] {pass_name}: malformed candidate skipped: {str(exc)[:120]}")
 
-        clean.sort(key=lambda x:x["funny_score"], reverse=True)
+        clean.sort(key=lambda x:x["interest_score"], reverse=True)
         selected = []
         for c in clean:
             if any(c["start"] < x["end"] + 1.0 and c["end"] > x["start"] - 1.0
@@ -223,13 +224,13 @@ TRANSCRIPT (may be empty for videos without speech):
 SECOND SEARCH:
 Search the entire source again for strong moments missed by the first pass. Match the recognized subject and tone. Prioritize clear payoffs, surprising events, useful demonstrations, memorable reactions, or standout action.
 Look carefully at timestamps not represented by the first candidates. Do not repeat moments or invent events.
-Keep the same 18-35 second duration and 85+ honest comedy-potential score.
+Keep the same 12-35 second duration and 80+ honest overall viewer-interest score.
 Return moments from different timestamps. Evidence must be exact dialogue or a specific visible/audible event.
 Return the same JSON structure."""
         retry_data = json.loads(gemini(retry_prompt, temperature=0.25, extra_parts=visual_parts))
         retry_selected = parse_candidates(retry_data, "second search")
         combined = sorted(selected + retry_selected,
-                          key=lambda x:x["funny_score"], reverse=True)
+                          key=lambda x:x["interest_score"], reverse=True)
         selected = []
         for c in combined:
             if any(c["start"] < x["end"] + 1.0 and c["end"] > x["start"] - 1.0
@@ -285,28 +286,28 @@ Return the same JSON structure."""
 Judge ONLY this exact candidate window. Do not be generous.
 Return JSON only: {{"keep":true,"score":0,"reason":"short specific explanation"}}.
 Candidate timestamps: {clip["start"]:.1f}-{clip["end"]:.1f} seconds.
-Initial comedy score: {clip["funny_score"]}.
+Initial viewer-interest score: {clip["interest_score"]}.
 Initial explanation: {clip["description"]}.
 Transcript from this exact window:
 {nearby}
 
 The attached images are six frames sampled INSIDE this candidate window.
-Judge this as a universal short-form highlight. Match the recognized subject and tone. Keep only a moment with a clear payoff or meaningful highlight: comedy, surprise, skill, emotion, useful information, or story. Reject dead air, generic talking, repetitive action, and moments needing missing context. Score overall viewer interest from 0-100; keep only at 85 or higher. Preserve enough lead-in and aftermath for the moment to land."""
+Judge this as a universal short-form highlight. Match the recognized subject and tone. Keep only a moment with a clear payoff or meaningful highlight appropriate to its category: comedy, surprise, skill, emotion, useful information, or story. Do not require comedy. Reject dead air, generic talking, repetitive action, and moments needing missing context. Score overall viewer interest from 0-100; keep only at 80 or higher. Preserve enough lead-in and aftermath for the moment to land."""
         try:
             verdict = json.loads(gemini(check_prompt, temperature=0.1, extra_parts=frame_parts))
             score = float(verdict.get("score", 0))
             reason = str(verdict.get("reason") or "").strip()
-            keep = verdict.get("keep") is True and score >= 85 and reason
+            keep = verdict.get("keep") is True and score >= 80 and reason
             log(f"[clipper] QUALITY GATE clip {number}: {'KEEP' if keep else 'REJECT'}; score={score}; {reason}")
             if keep:
-                clip["funny_score"] = score
+                clip["interest_score"] = score
                 clip["description"] = reason[:120]
                 verified.append(clip)
         except Exception as exc:
             log(f"[clipper] QUALITY GATE rejected clip {number}: validation failed: {str(exc)[:180]}")
     # We deliberately inspect up to five candidates so a weak first choice
     # can be discarded without forcing it into the final Short.
-    verified.sort(key=lambda x:x["funny_score"], reverse=True)
+    verified.sort(key=lambda x:x["interest_score"], reverse=True)
     selected = []
     for candidate in verified:
         if any(candidate["start"] < item["end"] + 1.0 and candidate["end"] > item["start"] - 1.0
@@ -318,7 +319,7 @@ Judge this as a universal short-form highlight. Match the recognized subject and
         if len(selected) == 5:
             break
     # Lead with the strongest verified joke, not the earliest source timestamp.
-    selected.sort(key=lambda x:x["funny_score"], reverse=True)
+    selected.sort(key=lambda x:x["interest_score"], reverse=True)
     if not selected:
         raise RuntimeError(
             "No highlight passed final verification. Nothing was published; JARVIS will not pad the Short."
@@ -704,7 +705,7 @@ def main():
         total_selected=sum(c["end"]-c["start"] for c in clips)
         log("[clipper] selected",len(clips),"highlights; combined",round(total_selected,1),"seconds")
         for index, clip in enumerate(clips, 1):
-            log(f"[clipper] PICK {index}: {clip['start']:.1f}-{clip['end']:.1f}s | score={clip['funny_score']} | {clip['description']} | proof={clip['evidence']}")
+            log(f"[clipper] PICK {index}: {clip['start']:.1f}-{clip['end']:.1f}s | score={clip['interest_score']} | {clip['description']} | proof={clip['evidence']}")
         pieces=[]
         for i,c in enumerate(clips,1):
             ass=WORK/f"clip_{i}.ass"; piece=WORK/f"piece_{i}.mp4"
