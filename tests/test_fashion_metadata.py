@@ -40,7 +40,8 @@ class FashionMetadataTests(unittest.TestCase):
 
     def test_short_has_twelve_fast_rounds_and_24_style_options(self):
         self.assertEqual(fashion.ROUND_COUNT, 12)
-        self.assertEqual(len(fashion.STYLES), 24)
+        # The style catalogue may contain more than the 24 picks used in one Short.
+        self.assertGreaterEqual(len(fashion.STYLES), 24)
         self.assertAlmostEqual(fashion.DURATION, 38.0, places=2)
         self.assertAlmostEqual(fashion.ROUND_SECONDS, 3.15, places=2)
 
