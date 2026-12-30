@@ -116,7 +116,7 @@ def upload(video,age,styles):
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
  desc=f"Which outfit are you choosing? Comment TOP or BOTTOM 💗\n\nStyles: {', '.join(styles)}\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
- body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"public"}}
+ body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids":false}}
  req=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=True)
  response=None
  while response is None:
