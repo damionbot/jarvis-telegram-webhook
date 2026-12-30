@@ -22,8 +22,6 @@ USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
-COMMONKITE_LAST_REQUEST=0.0
-COMMONKITE_DISABLED=False
 COMMONS_SEARCH_CACHE={}
 COMMONS_DETAIL_CACHE={}
 COMMONS_RATE_LIMITED=False
@@ -137,8 +135,26 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  ]
  queries=list(dict.fromkeys(queries+garment_queries))[:4]
  openverse_query=queries[0]
- commons_queries=list(dict.fromkeys(queries+broad_fallback_queries))
- loc_queries=list(dict.fromkeys(queries[:2]+broad_fallback_queries[:2]))
+ # Ten bounded fallback layers across three independently operated public indexes.
+ # The ladder broadens search wording gradually; it never relaxes license checks.
+ commons_queries=list(dict.fromkeys(queries[:1]+garment_queries[:2]+broad_fallback_queries[:2]))
+ loc_queries=list(dict.fromkeys(queries[:1]+[
+  "street style clothing full length photograph",
+  "people wearing everyday clothes full body photograph",
+ ]))[:3]
+ fallback_layers=[
+  "Openverse: aesthetic-specific",
+  "Openverse: garment combination",
+  "Commons: aesthetic-specific",
+  "Commons: garment combination",
+  "Commons: top-and-bottom combination",
+  "Commons: full-body outfit photography",
+  "Commons: everyday street-style photography",
+  "Library of Congress: aesthetic-specific",
+  "Library of Congress: street-style clothing photography",
+  "Library of Congress: people wearing everyday clothing",
+ ]
+ log("[fashion] 10-layer fallback ladder: "+" -> ".join(fallback_layers))
  # One Openverse request per style avoids exhausting its anonymous rate limit.
  # Commons below still tries the style and garment-specific searches.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
@@ -188,7 +204,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
- for query in ([] if OPENVERSE_DISABLED else [openverse_query]):
+ openverse_queries=list(dict.fromkeys([openverse_query, garment_queries[0]]))
+ for query in ([] if OPENVERSE_DISABLED else openverse_queries):
   params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","mature":"false"})
   # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
   # the public limit instead of allowing a burst of searches to kill the whole render.
@@ -223,42 +240,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     OPENVERSE_DISABLED=True
     log("[fashion] Openverse rate limit reached; disabling it for this render and continuing with Commons.")
     break
- log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commonkite fallback")
- # Commonkite is a free, no-key image-search aggregator. It checks commercial-use
- # rights and supplies creator, source URL, dimensions and attribution metadata.
- global COMMONKITE_LAST_REQUEST, COMMONKITE_DISABLED
- if not COMMONKITE_DISABLED:
-  wait=max(0.0,3.2-(time.monotonic()-COMMONKITE_LAST_REQUEST))
-  if wait: time.sleep(wait)
-  params=urllib.parse.urlencode({"q":openverse_query,"license":"commercial","orientation":"any","limit":12})
-  req=urllib.request.Request("https://commonkite.cybermaxtools.com/api/search?"+params,headers=headers)
-  COMMONKITE_LAST_REQUEST=time.monotonic()
-  try:
-   with urllib.request.urlopen(req,timeout=25) as response: payload=json.loads(response.read())
-   for item in payload.get("results") or []:
-    if item.get("commercialUse") is not True: continue
-    if item.get("modificationsAllowed") is False: continue
-    lic=str(item.get("license") or "").lower().strip()
-    title=html.unescape(str(item.get("title") or ""))
-    tags=item.get("tags") or []
-    tag_text=" ".join(str(t) for t in tags)
-    description=tag_text+" "+str(item.get("provider") or "")+" "+str(item.get("source") or "")
-    image_url=str(item.get("imageUrl") or item.get("thumbnailUrl") or "")
-    photo=usable_photo(
-     image_url,title,description,lic,str(item.get("creator") or ""),
-     str(item.get("landingUrl") or ""),int(item.get("width") or 0),
-     int(item.get("height") or 0),
-     "image/jpeg" if str(item.get("fileType") or "").lower() in ("jpg","jpeg") else
-     "image/png" if str(item.get("fileType") or "").lower()=="png" else "",
-     "Commonkite",broad_search=False
-    )
-    if photo is not None: return photo
-  except Exception as e:
-   log("[fashion] Commonkite search unavailable:",type(e).__name__,str(e)[:120])
-   if isinstance(e,urllib.error.HTTPError) and e.code==429:
-    COMMONKITE_DISABLED=True
-    log("[fashion] Commonkite rate limit reached; disabling it for this render.")
- log(f"[fashion] Commonkite had no acceptable photo for {style}; trying Commons fallback")
+ log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; moving to Commons fallback")
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
  commons_seen=0
  for query in commons_queries:
@@ -313,11 +295,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     log("[fashion] Commons rate limit reached; stopping new Commons requests for the rest of this render.")
     break
  log(f"[fashion] no suitable licensed real outfit photo for {style}; Openverse results={openverse_seen}; Commons candidates={commons_seen}")
- # Library of Congress is intentionally skipped here: the last runs showed
- # repeated 20-second timeouts/503s. Openverse and Commons are faster and give
- # clearer licensing metadata for this workflow.
+ # Library of Congress is the final public-domain-only recovery tier. Its API
+ # needs no key; bounded requests and strict rights checks keep it safe to use.
  loc_seen=0
- for query in []:
+ for query in loc_queries:
   params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
   req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
   try:
@@ -338,7 +319,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     # downloaded image is still checked by usable_photo before acceptance.
     photo=usable_photo(image_url,title,description,"pdm",
      str(item.get("contributor") or "Library of Congress"),page_url,
-     1600,1200,"image/jpeg","Library of Congress")
+     1600,1200,"image/jpeg","Library of Congress",
+     broad_search=query in broad_fallback_queries or query in loc_queries[1:])
     if photo is not None: return photo
   except Exception as e:
    log("[fashion] Library of Congress fallback unavailable:",query,type(e).__name__,str(e)[:100])
