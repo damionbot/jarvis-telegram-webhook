@@ -5,9 +5,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 W,H,FPS=576,1024,24
 INTRO_SECONDS=2.0
-ROUND_SECONDS=3.15
+ROUND_SECONDS=3.85
 TRANSITION_SECONDS=0.15
-ROUND_COUNT=12
+ROUND_COUNT=10
 DURATION=INTRO_SECONDS+ROUND_COUNT*ROUND_SECONDS-(ROUND_COUNT*TRANSITION_SECONDS)
 WORK=pathlib.Path("fashion_work"); OUT=pathlib.Path("out")
 TG=os.getenv("TELEGRAM_BOT_TOKEN","").strip(); CHAT=os.getenv("TELEGRAM_CHAT_ID","").strip()
@@ -413,7 +413,7 @@ def main():
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
  duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; unique_photos={len(USED_PHOTOS)}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
- if len(USED_PHOTOS)!=ROUND_COUNT*2: raise RuntimeError(f"Expected 24 unique outfit photos, got {len(USED_PHOTOS)}")
+ if len(USED_PHOTOS)!=ROUND_COUNT*2: raise RuntimeError(f"Expected {ROUND_COUNT*2} unique outfit photos, got {len(USED_PHOTOS)}")
  if abs(duration-DURATION)>0.15: raise RuntimeError(f"Duration check failed: {duration:.3f}s")
  if os.getenv("FASHION_TEST_ONLY","false").lower() in ("1","true","yes"):
   log("[fashion] TEST-ONLY mode: render validated; upload skipped.")
