@@ -465,10 +465,9 @@ def comparison(top,bottom,seed,n):
  im.alpha_composite(top.resize((540,405)).convert("RGBA"),(18,42))
  im.alpha_composite(bottom.resize((540,405)).convert("RGBA"),(18,577))
  d=ImageDraw.Draw(im,"RGBA")
- d.rounded_rectangle((0,476,W,548),8,fill=(245,143,190,242),outline=(255,255,255,230),width=2)
- d.text((288,512),"OR",font=font(42,True),fill="white",anchor="mm",stroke_width=2,stroke_fill="#c46d9c")
- stamp=Image.new("RGBA",(170,24),(0,0,0,0)); sd=ImageDraw.Draw(stamp); sd.text((85,12),BRAND,font=font(10,True),fill=(255,255,255,235),anchor="mm")
- stamp=stamp.rotate(90,expand=True); im.alpha_composite(stamp,(W-stamp.width-5,(H-stamp.height)//2))
+ # Keep the divider understated so it blends with the selected pastel palette.
+ d.rounded_rectangle((0,482,W,542),8,fill=(255,255,255,92),outline=(255,255,255,125),width=1)
+ d.text((288,512),"OR",font=font(34,True),fill=(105,78,99,220),anchor="mm")
  return im.convert("RGB")
 def notify(msg):
  log("[Telegram]",msg)
