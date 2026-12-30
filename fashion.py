@@ -219,7 +219,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  openverse_seen=0
  openverse_queries=list(dict.fromkeys([openverse_query, garment_queries[0]]))
  for query in ([] if OPENVERSE_DISABLED else openverse_queries):
-  params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","mature":"false"})
+  params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","category":"photograph","size":"large","mature":"false"})
   # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
   # the public limit instead of allowing a burst of searches to kill the whole render.
   wait=max(0.0,15.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
