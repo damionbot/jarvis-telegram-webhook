@@ -77,6 +77,10 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertEqual(fashion.normalize_commons_license("Attribution 4.0 International"), "by")
         self.assertEqual(fashion.normalize_commons_license("CC-BY-ND-4.0"), "no-derivatives")
 
+    def test_upload_refuses_to_upload_fewer_than_six_pairs(self):
+        with self.assertRaisesRegex(RuntimeError, "expected 12 photo options for 6 pairs"):
+            fashion.upload("unused.mp4", "18+", ["only one option"])
+
     def test_render_rejects_more_than_six_pairs_before_encoding(self):
         too_many_pairs = [(None, None)] * (fashion.ROUND_COUNT + 1)
         with self.assertRaisesRegex(ValueError, "between 1 and 6 pairs"):
