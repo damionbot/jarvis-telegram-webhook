@@ -117,9 +117,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   f"{top_name} {bottom_name} fashion outfit",
   f"{style} full body clothing outfit",
  ]
- # First exhaust style/garment-specific searches. Then use a controlled
- # general-fashion fallback: less aesthetic-specific, but still searches for
- # real clothing outfits rather than random portraits or product shots.
+ # Search the named aesthetic first, then broaden to real people wearing
+ # complete everyday outfits. The final on-screen label is inferred from
+ # each accepted photo's own metadata, not inherited from the failed query.
  broad_fallback_queries=[
   "street style outfit full body clothing photograph",
   "everyday casual outfit full length clothing photo",
@@ -129,20 +129,32 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  queries=list(dict.fromkeys(queries+garment_queries))[:4]
  openverse_query=queries[0]
  commons_queries=list(dict.fromkeys(queries+broad_fallback_queries))
- loc_queries=list(dict.fromkeys(queries[:3]+broad_fallback_queries[:3]))
+ loc_queries=list(dict.fromkeys(queries[:2]+broad_fallback_queries[:2]))
  # One Openverse request per style avoids exhausting its anonymous rate limit.
  # Commons below still tries the style and garment-specific searches.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
- blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render",re.I)
+ blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render|motorcycle|motorbike|vehicle|car show|sports match|football|basketball|wrestling",re.I)
  outfit_cues=re.compile(r"outfit|clothing|clothes|wearing|wear|attire|wardrobe|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear|look",re.I)
+ person_cues=re.compile(r"person|people|woman|women|man|men|model|portrait|street style|street fashion",re.I)
  license_ok={"cc0","pdm","by","by-sa","cc-by","cc-by-sa","public domain"}
  seen=set()
- def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source):
+ def label_from_photo(text_blob):
+  t=text_blob.lower()
+  if re.search(r"denim|jeans",t): return "Denim Look"
+  if re.search(r"hoodie|sweatshirt|streetwear|cargo|skater",t): return "Streetwear"
+  if re.search(r"floral|flower|embroider|prairie|boho",t): return "Soft Floral"
+  if re.search(r"sport|athletic|activewear|jogger",t): return "Sporty Style"
+  if re.search(r"blazer|tailored|suit|polo|trousers",t): return "Smart Casual"
+  if re.search(r"sweater|knit|cardigan|jumper",t): return "Cozy Layers"
+  if re.search(r"black|monochrome|gothic|punk",t): return "Dark Style"
+  if re.search(r"dress|skirt",t): return "Dressy Casual"
+  return "Casual Style"
+ def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source,broad_search=False):
   text_blob=(title+" "+description).lower()
-  # Keep the fallback forgiving, not random: every provider must still give
-  # at least one clothing/outfit cue in its title, description, or tags.
   if blocked.search(text_blob): return None
-  if not outfit_cues.search(text_blob): return None
+  # For broad fallback searches, a person/model cue is acceptable because the
+  # query itself explicitly asks for a full-body outfit photograph.
+  if not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)): return None
   if license_name.lower().strip() not in license_ok: return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
   # Slightly relaxed dimensions: retain usable full-body portrait photographs.
@@ -158,8 +170,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    if sample.getextrema()[1]-sample.getextrema()[0]<18: return None
    USED_PHOTOS.add(image_url)
    PHOTO_CREDITS.append(f"{author or 'Unknown author'} — {title}: {page_url} ({license_name})")
-   log(f"[fashion] accepted {source} photo for {style}: {title} ({photo.width}x{photo.height}, {license_name})")
-   return photo
+   actual_label=label_from_photo(text_blob)
+   log(f"[fashion] accepted {source} photo as {actual_label}: {title} ({photo.width}x{photo.height}, {license_name})")
+   return photo,actual_label
   except Exception as e:
    log(f"[fashion] rejected {source} image:",title,type(e).__name__,str(e)[:100])
    return None
@@ -192,7 +205,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      thumb,title,description,lic,str(item.get("creator") or ""),
      str(item.get("foreign_landing_url") or item.get("detail_url") or ""),
      int(item.get("width") or 0),int(item.get("height") or 0),
-     "image/jpeg", "Openverse"
+     "image/jpeg", "Openverse", broad_search=False
     )
     if photo is not None: return photo
   except Exception as e:
@@ -227,17 +240,18 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
      photo=usable_photo(image_url,title,description,normalized,
       html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip(),
-      page_url,int(info.get("width") or 0),int(info.get("height") or 0),info.get("mime",""),"Commons")
+      page_url,int(info.get("width") or 0),int(info.get("height") or 0),info.get("mime",""),"Commons",
+     broad_search=query in broad_fallback_queries)
      if photo is not None: return photo
      commons_seen+=1
   except Exception as e:
    log("[fashion] Commons fallback unavailable:",query,type(e).__name__,str(e)[:100])
  log(f"[fashion] no suitable licensed real outfit photo for {style}; Openverse results={openverse_seen}; Commons candidates={commons_seen}")
- # Third fallback: Library of Congress digitized photo collections. The API is
- # public and keyless; accept only records explicitly marked public domain or CC0.
- # This avoids treating a vague "rights unknown" notice as permission to reuse.
+ # Library of Congress is intentionally skipped here: the last runs showed
+ # repeated 20-second timeouts/503s. Openverse and Commons are faster and give
+ # clearer licensing metadata for this workflow.
  loc_seen=0
- for query in loc_queries:
+ for query in []:
   params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
   req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
   try:
@@ -295,9 +309,10 @@ def draw_choice_label(draw, text, position):
  draw.rounded_rectangle((left,top,right,bottom),12,fill=(255,250,246,225),outline=(65,48,60,220),width=2)
  draw.text(((540-(right-left-24))//2,position),label,font=ft,fill="#fffaf4",stroke_width=2,stroke_fill="#493b46")
 def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
- photo=real_outfit_photo(seed,style,top_name,bottom_name)
- if photo is None:
+ result=real_outfit_photo(seed,style,top_name,bottom_name)
+ if result is None:
   raise RuntimeError("No suitable licensed real outfit photo found. No drawn fallback or duplicate will be used.")
+ photo,actual_label=result
  # Fit the full photograph so shoes and accessories remain visible.
  photo.thumbnail((510,330),Image.Resampling.LANCZOS)
  im=bg((540,405),*palette)
@@ -306,8 +321,8 @@ def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
  x=(540-photo.width)//2; y=42+(330-photo.height)//2
  im.alpha_composite(photo.convert("RGBA"),(x,y))
  d=ImageDraw.Draw(im,"RGBA")
- draw_choice_label(d,style,15 if label_position=="top" else 365)
- return im
+ draw_choice_label(d,actual_label,15 if label_position=="top" else 365)
+ return im,actual_label
 def intro(age,seed):
  a,b=PALETTES[seed%len(PALETTES)]; im=bg((W,H),a,b); sparkles(im,seed,120); d=ImageDraw.Draw(im,"RGBA")
  d.rounded_rectangle((32,345,544,660),38,fill=(255,255,255,88),outline=(255,255,255,190),width=3)
@@ -385,9 +400,9 @@ def main():
  for index,(style,top_name,bottom_name) in enumerate(styles_to_try):
   pal=PALETTES[rng.randrange(len(PALETTES))]; colors=rng.sample(COLORS,2)
   try:
-   outfit_card=card(seed+index,style,top_name,bottom_name,colors[0],colors[1],pal,"top")
-   selected.append((style,outfit_card))
-   log(f"[fashion] selected style {len(selected)}/{ROUND_COUNT*2}: {style}")
+   outfit_card,actual_label=card(seed+index,style,top_name,bottom_name,colors[0],colors[1],pal,"top")
+   selected.append((actual_label,outfit_card))
+   log(f"[fashion] selected photo label {len(selected)}/{ROUND_COUNT*2}: {actual_label}")
   except RuntimeError as e:
    log(f"[fashion] skipping unavailable style {style} and trying another: {str(e)[:140]}")
   if len(selected)>=ROUND_COUNT*2: break
