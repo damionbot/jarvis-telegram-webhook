@@ -230,7 +230,14 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    for offset in range(0,len(titles),35):
     batch=titles[offset:offset+35]
     detail=urllib.parse.urlencode({"action":"query","titles":"|".join(batch),"prop":"imageinfo","iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"})
-    # Send the metadata lookup as POST: long batches of Commons file titles can\n    # exceed proxy URL limits (HTTP 414) when encoded into a GET query string.\n    detail_req=urllib.request.Request("https://commons.wikimedia.org/w/api.php",data=detail.encode(),headers={**headers,"Content-Type":"application/x-www-form-urlencoded"})\n    with urllib.request.urlopen(detail_req,timeout=20) as response: detail_payload=json.loads(response.read())
+    # POST avoids URL-length limits for batched Commons metadata requests.
+    detail_req=urllib.request.Request(
+     "https://commons.wikimedia.org/w/api.php",
+     data=detail.encode(),
+     headers={**headers,"Content-Type":"application/x-www-form-urlencoded"}
+    )
+    with urllib.request.urlopen(detail_req,timeout=20) as response:
+     detail_payload=json.loads(response.read())
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
      raw_license=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
