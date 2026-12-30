@@ -8,6 +8,7 @@ DURATION=39.1
 WORK=pathlib.Path("fashion_work"); OUT=pathlib.Path("out")
 TG=os.getenv("TELEGRAM_BOT_TOKEN","").strip(); CHAT=os.getenv("TELEGRAM_CHAT_ID","").strip()
 YT_ID=os.getenv("YOUTUBE_CLIENT_ID","").strip(); YT_SECRET=os.getenv("YOUTUBE_CLIENT_SECRET","").strip(); YT_REFRESH=os.getenv("YOUTUBE_REFRESH_TOKEN","").strip()
+PEXELS_API_KEY=os.getenv("PEXELS_API_KEY","").strip()
 BRAND=os.getenv("FASHION_BRAND","JARVIS FASHION").strip()[:28]
 ENABLE_EXPERIMENTAL_MOTION=os.getenv("ENABLE_EXPERIMENTAL_MOTION","false").lower() in ("1","true","yes")
 MOTION_MODE="static"
@@ -57,7 +58,35 @@ PHOTO_CATALOG=[
  (5405644,"Taryn Elliott","https://www.pexels.com/photo/flat-lay-of-a-womans-clothes-and-accessories-5405644/"),
 ]
 random.shuffle(PHOTO_CATALOG)
-def real_outfit_photo(slot):
+def real_outfit_photo(seed,style):
+ # Prefer Pexels API search for the selected aesthetic; the API is free subject to its limits.
+ if PEXELS_API_KEY:
+  try:
+   query=f"{style} complete outfit full body fashion shoes"
+   endpoint="https://api.pexels.com/v1/search?"+urllib.parse.urlencode({"query":query,"orientation":"portrait","per_page":30})
+   req=urllib.request.Request(endpoint,headers={"Authorization":PEXELS_API_KEY,"User-Agent":"JARVISFashion/1.0"})
+   with urllib.request.urlopen(req,timeout=30) as response: results=json.loads(response.read().decode("utf-8")).get("photos",[])
+   random.shuffle(results)
+   for item in results:
+    photo_id=str(item.get("id",""))
+    if not photo_id or photo_id in USED_PHOTOS: continue
+    src=item.get("src",{}); image_url=src.get("large2x") or src.get("large") or src.get("original")
+    if not image_url: continue
+    try:
+     from io import BytesIO
+     image_req=urllib.request.Request(image_url,headers={"User-Agent":"JARVISFashion/1.0"})
+     raw=urllib.request.urlopen(image_req,timeout=35).read()
+     photo=Image.open(BytesIO(raw)).convert("RGB")
+     if photo.width<500 or photo.height<650 or photo.height/max(1,photo.width)<1.05: continue
+     photographer=item.get("photographer") or "Unknown photographer"; page_url=item.get("url") or "https://www.pexels.com/"
+     PHOTO_CREDITS.append(f"{photographer} — Pexels photo {photo_id}: {page_url} (Pexels Free License)")
+     USED_PHOTOS.add(photo_id); log(f"[fashion] style-matched Pexels photo {photo_id} for {style}")
+     return photo
+    except Exception as e: log("[fashion] rejected Pexels result:",photo_id,str(e)[:100])
+   log("[fashion] no suitable style-matched API result for",style)
+  except Exception as e: log("[fashion] Pexels API search failed:",str(e)[:160])
+ # Existing no-key catalogue fallback; configure PEXELS_API_KEY for semantic matching.
+ while PHOTO_CATALOG:
  # Curated Pexels photos are published under the Pexels Free License.
  # Download original photographs; no drawn clothing fallback is permitted.
  while PHOTO_CATALOG:
@@ -103,15 +132,15 @@ def draw_choice_label(draw, text, position):
  draw.rounded_rectangle((left,top,right,bottom),12,fill=(255,250,246,225),outline=(65,48,60,220),width=2)
  draw.text(((540-(right-left-24))//2,position),label,font=ft,fill="#fffaf4",stroke_width=2,stroke_fill="#493b46")
 def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
- photo=real_outfit_photo(seed)
+ photo=real_outfit_photo(seed,style)
  if photo is None:
   raise RuntimeError("Could not find enough openly licensed real outfit photographs on Wikimedia Commons. No drawn fallback will be used.")
  # Fit the full photograph so shoes and accessories remain visible.
- photo.thumbnail((510,300),Image.Resampling.LANCZOS)
+ photo.thumbnail((510,330),Image.Resampling.LANCZOS)
  im=bg((540,405),*palette)
  d=ImageDraw.Draw(im,"RGBA")
  d.rounded_rectangle((7,7,533,398),24,fill=(255,255,255,185),outline=(255,255,255,240),width=3)
- x=(540-photo.width)//2; y=53+(300-photo.height)//2
+ x=(540-photo.width)//2; y=42+(330-photo.height)//2
  im.alpha_composite(photo.convert("RGBA"),(x,y))
  d=ImageDraw.Draw(im,"RGBA")
  draw_choice_label(d,style,15 if label_position=="top" else 365)
@@ -149,7 +178,7 @@ def render(seed,age,pairs):
  durations=[3.1,9.4,9.4,9.4,9.4]; clips=[]
  for i,(im,dur) in enumerate(zip(scenes,durations)):
   png=WORK/f"scene_{i}.png"; mp4=WORK/f"scene_{i}.mp4"; im.save(png)
-  vf=f"scale=576:1024,zoompan=z='min(1.04,1+0.0003*on)':d={int(dur*FPS)}:s=576x1024:fps={FPS},format=yuv420p"
+  vf=f"scale=576:1024,fps={FPS},format=yuv420p"
   run(["ffmpeg","-y","-hide_banner","-loglevel","error","-loop","1","-i",str(png),"-t",str(dur),"-vf",vf,"-r",str(FPS),"-an","-c:v","libx264","-preset","veryfast","-crf","22",str(mp4)])
   clips.append(mp4)
  ins=[]; filt=[]
@@ -188,7 +217,7 @@ def main():
   s1,t1,b1=styles[i*2]; s2,t2,b2=styles[i*2+1]; pal=PALETTES[rng.randrange(len(PALETTES))]
   c=rng.sample(COLORS,4)
   pairs.append((card(seed+i,s1,t1,b1,c[0],c[1],pal,"top"),card(seed+i+1,s2,t2,b2,c[2],c[3],pal,"bottom")))
- log(f"[fashion] age={age}; sourcing eight real outfit photographs under reusable open licenses")
+ log(f"[fashion] age={age}; sourcing style-matched photos; Pexels API enabled={bool(PEXELS_API_KEY)}")
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
  duration=float(probe["format"]["duration"]); log(f"[fashion] duration={duration:.3f}s; real_photos={len(USED_PHOTOS)}; photo_credits={len(PHOTO_CREDITS)}")
