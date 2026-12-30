@@ -22,6 +22,8 @@ USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
+COMMONKITE_LAST_REQUEST=0.0
+COMMONKITE_DISABLED=False
 COMMONS_SEARCH_CACHE={}
 COMMONS_DETAIL_CACHE={}
 COMMONS_RATE_LIMITED=False
@@ -221,7 +223,42 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     OPENVERSE_DISABLED=True
     log("[fashion] Openverse rate limit reached; disabling it for this render and continuing with Commons.")
     break
- log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commons fallback")
+ log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commonkite fallback")
+ # Commonkite is a free, no-key image-search aggregator. It checks commercial-use
+ # rights and supplies creator, source URL, dimensions and attribution metadata.
+ global COMMONKITE_LAST_REQUEST, COMMONKITE_DISABLED
+ if not COMMONKITE_DISABLED:
+  wait=max(0.0,3.2-(time.monotonic()-COMMONKITE_LAST_REQUEST))
+  if wait: time.sleep(wait)
+  params=urllib.parse.urlencode({"q":openverse_query,"license":"commercial","orientation":"any","limit":12})
+  req=urllib.request.Request("https://commonkite.cybermaxtools.com/api/search?"+params,headers=headers)
+  COMMONKITE_LAST_REQUEST=time.monotonic()
+  try:
+   with urllib.request.urlopen(req,timeout=25) as response: payload=json.loads(response.read())
+   for item in payload.get("results") or []:
+    if item.get("commercialUse") is not True: continue
+    if item.get("modificationsAllowed") is False: continue
+    lic=str(item.get("license") or "").lower().strip()
+    title=html.unescape(str(item.get("title") or ""))
+    tags=item.get("tags") or []
+    tag_text=" ".join(str(t) for t in tags)
+    description=tag_text+" "+str(item.get("provider") or "")+" "+str(item.get("source") or "")
+    image_url=str(item.get("imageUrl") or item.get("thumbnailUrl") or "")
+    photo=usable_photo(
+     image_url,title,description,lic,str(item.get("creator") or ""),
+     str(item.get("landingUrl") or ""),int(item.get("width") or 0),
+     int(item.get("height") or 0),
+     "image/jpeg" if str(item.get("fileType") or "").lower() in ("jpg","jpeg") else
+     "image/png" if str(item.get("fileType") or "").lower()=="png" else "",
+     "Commonkite",broad_search=False
+    )
+    if photo is not None: return photo
+  except Exception as e:
+   log("[fashion] Commonkite search unavailable:",type(e).__name__,str(e)[:120])
+   if isinstance(e,urllib.error.HTTPError) and e.code==429:
+    COMMONKITE_DISABLED=True
+    log("[fashion] Commonkite rate limit reached; disabling it for this render.")
+ log(f"[fashion] Commonkite had no acceptable photo for {style}; trying Commons fallback")
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
  commons_seen=0
  for query in commons_queries:
