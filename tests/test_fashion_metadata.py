@@ -20,6 +20,17 @@ class FashionMetadataTests(unittest.TestCase):
         measure = fashion.ImageDraw.Draw(fashion.Image.new("RGB", (1, 1)))
         width = measure.textbbox((0, 0), label, font=chosen_font)[2]
         self.assertLessEqual(width, 390)
+        top_box = fashion.choice_label_bounds(label, 15)
+        bottom_box = fashion.choice_label_bounds(label, 365)
+        self.assertGreaterEqual(top_box[1], 0)
+        self.assertLessEqual(top_box[3], 405)
+        self.assertGreaterEqual(bottom_box[1], 0)
+        self.assertLessEqual(bottom_box[3], 405)
+        # Global panel positions leave the pink OR divider (y=476..548) clear.
+        top_global = (top_box[1] + 42, top_box[3] + 42)
+        bottom_global = (bottom_box[1] + 577, bottom_box[3] + 577)
+        self.assertLess(top_global[1], 476)
+        self.assertGreater(bottom_global[0], 548)
 
     def test_description_has_inline_lowercase_hashtags(self):
         result = fashion.build_description("Soft Academia", "Goth")
