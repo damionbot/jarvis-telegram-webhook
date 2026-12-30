@@ -52,6 +52,14 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertTrue(any("Library of Congress" in layer for layer in fashion.FALLBACK_LAYERS))
         self.assertFalse(any("Commonkite" in layer for layer in fashion.FALLBACK_LAYERS))
 
+    def test_commons_license_normalization_rejects_noncommercial(self):
+        self.assertEqual(fashion.normalize_commons_license("CC BY 4.0"), "by")
+        self.assertEqual(fashion.normalize_commons_license("CC BY-SA 4.0"), "by-sa")
+        self.assertEqual(fashion.normalize_commons_license("CC0 1.0"), "cc0")
+        self.assertEqual(fashion.normalize_commons_license("Public Domain Mark"), "pdm")
+        self.assertEqual(fashion.normalize_commons_license("CC BY-NC 4.0"), "noncommercial")
+        self.assertEqual(fashion.normalize_commons_license("CC BY-NC-SA 4.0"), "noncommercial")
+
     def test_render_rejects_wrong_round_count_before_encoding(self):
         with self.assertRaisesRegex(ValueError, "Expected 10 comparison rounds"):
             fashion.render(123, "18+", [])
