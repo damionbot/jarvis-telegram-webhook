@@ -40,46 +40,42 @@ def sparkles(im,seed,n):
   x,y=r.randrange(W),r.randrange(H); z=r.choice([1,1,2,3])
   d.ellipse((x-z,y-z,x+z,y+z),fill=(255,255,255,r.randrange(100,230)))
   if z>1: d.line((x-5,y,x+5,y),fill=(255,255,255,130)); d.line((x,y-5,x,y+5),fill=(255,255,255,130))
-def commons_photo(query,slot):
- # Openly licensed real fashion photographs from Wikimedia Commons.
- searches=[f'"{query}" flat lay clothing', '"outfit flat lay" shoes bag', '"clothing flatlay" accessories']
- headers={"User-Agent":"JARVISFashion/1.0 (open-license fashion video generator)"}
- for term in searches:
-  params={"action":"query","format":"json","generator":"search","gsrsearch":"filetype:bitmap "+term,"gsrnamespace":"6","gsrlimit":"30","prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":"1200"}
-  url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(params)
+PHOTO_CATALOG=[
+ (3927390,"Castorly Stock","https://www.pexels.com/photo/flat-lay-of-casual-fashion-items-3927390/"),
+ (8187058,"Karen Laårk Boshoff","https://www.pexels.com/photo/elements-of-an-outfit-8187058/"),
+ (31871762,"Vero Lova","https://www.pexels.com/photo/elegant-flat-lay-of-womens-fashion-accessories-31871762/"),
+ (31871761,"Vero Lova","https://www.pexels.com/photo/stylish-outfit-flat-lay-with-accessories-31871761/"),
+ (34976479,"Thang Nguyen","https://www.pexels.com/photo/stylish-fall-outfit-flat-lay-with-boots-34976479/"),
+ (18533674,"Tien Nguyen","https://www.pexels.com/photo/clothes-on-yellow-background-18533674/"),
+ (1670770,"Mnz","https://www.pexels.com/photo/pair-of-white-shoes-beside-pants-shirt-and-watch-1670770/"),
+ (3944690,"Castorly Stock","https://www.pexels.com/photo/blue-denim-jeans-beside-sneakers-3944690/"),
+ (4271568,"alleksana","https://www.pexels.com/photo/blue-denim-jeans-beside-black-and-white-converse-shoes-4271568/"),
+ (13258257,"La Photography","https://www.pexels.com/photo/clothes-on-white-background-13258257/"),
+ (18533668,"Tien Nguyen","https://www.pexels.com/photo/jeans-camera-sunglasses-and-shoes-18533668/"),
+ (3944693,"Castorly Stock","https://www.pexels.com/photo/blue-and-white-checkered-top-beside-denim-shoes-3944693/"),
+]
+random.shuffle(PHOTO_CATALOG)
+def real_outfit_photo(slot):
+ # Curated Pexels photos are published under the Pexels Free License.
+ # Download original photographs; no drawn clothing fallback is permitted.
+ while PHOTO_CATALOG:
+  photo_id,photographer,page_url=PHOTO_CATALOG.pop()
+  image_url=f"https://images.pexels.com/photos/{photo_id}/pexels-photo-{photo_id}.jpeg?auto=compress&cs=tinysrgb&w=1400"
   try:
-   req=urllib.request.Request(url,headers=headers)
-   payload=json.loads(urllib.request.urlopen(req,timeout=25).read().decode("utf-8"))
+   from io import BytesIO
+   req=urllib.request.Request(image_url,headers={"User-Agent":"JARVISFashion/1.0"})
+   raw=urllib.request.urlopen(req,timeout=35).read()
+   photo=Image.open(BytesIO(raw)).convert("RGB")
+   if photo.width<500 or photo.height<350: continue
+   PHOTO_CREDITS.append(f"{photographer} — Pexels photo {photo_id}: {page_url} (Pexels Free License)")
+   USED_PHOTOS.add(str(photo_id))
+   log(f"[fashion] downloaded real outfit photo {photo_id} by {photographer}")
+   return photo
   except Exception as e:
-   log("[fashion] Commons search issue:",str(e)[:180]); continue
-  candidates=list((payload.get("query",{}).get("pages",{}) or {}).values()); random.shuffle(candidates)
-  for page in candidates:
-   info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata",{})
-   lic=html.unescape(re.sub("<[^>]+>","",meta.get("LicenseShortName",{}).get("value",""))).strip()
-   low=lic.lower()
-   if not (low in ("cc0","public domain","pd") or low.startswith("cc by") or low.startswith("cc-by")): continue
-   image_url=info.get("thumburl") or info.get("url")
-   if not image_url or image_url in USED_PHOTOS: continue
-   try:
-    from io import BytesIO
-    rq=urllib.request.Request(image_url,headers=headers)
-    raw=urllib.request.urlopen(rq,timeout=30).read()
-    photo=Image.open(BytesIO(raw)).convert("RGB")
-    if photo.width<500 or photo.height<350: continue
-    ratio=photo.width/photo.height
-    if ratio<0.48 or ratio>2.15: continue
-    USED_PHOTOS.add(image_url)
-    artist=html.unescape(re.sub("<[^>]+>","",meta.get("Artist",{}).get("value","Unknown author"))).strip()
-    title=page.get("title","Wikimedia Commons image").replace("File:","")
-    license_url=meta.get("LicenseUrl",{}).get("value","")
-    credit=f"{title} — {artist} ({lic})"+(f" {license_url}" if license_url else "")
-    PHOTO_CREDITS.append(credit)
-    return photo
-   except Exception as e:
-    log("[fashion] Skipping Commons image:",str(e)[:100])
+   log("[fashion] photo download failed:",photo_id,str(e)[:120])
  return None
 def card(seed,style,top_name,bottom_name,c1,c2,palette):
- photo=commons_photo(style+" coordinated outfit",seed)
+ photo=real_outfit_photo(seed)
  if photo is None:
   raise RuntimeError("Could not find enough openly licensed real outfit photographs on Wikimedia Commons. No drawn fallback will be used.")
  # Fit the full photograph so shoes and accessories remain visible.
