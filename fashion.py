@@ -20,6 +20,7 @@ ADD_JARVIS_HASHTAG=os.getenv("FASHION_ADD_JARVIS_HASHTAG","false").lower() in ("
 CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMENTAL_MOTION}
 USED_PHOTOS=set()
 PHOTO_CREDITS=[]
+OPENVERSE_LAST_REQUEST=0.0
 AGES=["12","13","14","15","16","17","18+"]
 PALETTES=[("#f5c7d9","#d9c9f7"),("#c9dff4","#eac8e8"),("#f4d4bd","#d7d8f5"),("#cce9df","#f0d2e5"),("#e8d5f5","#c9e5f1")]
 STYLES=[
@@ -60,6 +61,7 @@ def sparkles(im,seed,n):
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
+ global OPENVERSE_LAST_REQUEST
  from io import BytesIO
  style_terms={
   "soft academia":["cardigan outfit","pleated skirt fashion","academic preppy clothing"],
@@ -87,8 +89,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "boho":["bohemian fashion outfit clothing","embroidered blouse boho outfit","boho flowing skirt fashion"],
   "punk":["punk fashion outfit clothing","punk street style outfit","checked overshirt alternative fashion"]
  }
- queries=style_terms.get(style,[f"{style} fashion outfit clothing"])
- queries += [f"{top_name} {bottom_name} outfit",f"{style} full body clothing fashion"]
+ queries=style_terms.get(style,[f"{style} fashion outfit clothing"])[:2]
+ queries += [f"{style} {top_name} {bottom_name} outfit clothing"]
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render",re.I)
  outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear",re.I)
@@ -121,9 +123,14 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  openverse_seen=0
  for query in queries:
   params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","mature":"false"})
+  # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
+  # the public limit instead of allowing a burst of searches to kill the whole render.
+  wait=max(0.0,7.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
+  if wait: time.sleep(wait)
   req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
+  OPENVERSE_LAST_REQUEST=time.monotonic()
   try:
-   with urllib.request.urlopen(req,timeout=18) as response: payload=json.loads(response.read())
+   with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
    results=payload.get("results") or []
    openverse_seen+=len(results)
    for item in results:
@@ -145,7 +152,6 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     if photo is not None: return photo
   except Exception as e:
    log("[fashion] Openverse search unavailable:",query,type(e).__name__,str(e)[:120])
-  time.sleep(0.25)
  log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commons fallback")
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
  commons_seen=0
