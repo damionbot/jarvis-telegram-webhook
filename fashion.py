@@ -90,13 +90,18 @@ def fit_label(text, max_width, start_size=22):
  measure=ImageDraw.Draw(Image.new("RGB",(1,1)))
  while size>12 and measure.textbbox((0,0),label,font=font(size,True))[2] > max_width: size-=1
  return label,font(size,True)
-def draw_choice_label(draw, text, position):
+def choice_label_bounds(text, position):
  label,ft=fit_label(text,390,22)
- bbox=draw.textbbox((0,0),label,font=ft,stroke_width=2)
+ measure=ImageDraw.Draw(Image.new("RGB",(1,1)))
+ bbox=measure.textbbox((0,0),label,font=ft,stroke_width=2)
  tw=bbox[2]-bbox[0]; th=bbox[3]-bbox[1]
  x=(540-tw)//2; y=position
- draw.rounded_rectangle((x-12,y-7,x+tw+12,y+th+7),12,fill=(255,250,246,225),outline=(65,48,60,220),width=2)
- draw.text((x,y),label,font=ft,fill="#fffaf4",stroke_width=2,stroke_fill="#493b46")
+ return (x-12,y-7,x+tw+12,y+th+7)
+def draw_choice_label(draw, text, position):
+ label,ft=fit_label(text,390,22)
+ left,top,right,bottom=choice_label_bounds(text,position)
+ draw.rounded_rectangle((left,top,right,bottom),12,fill=(255,250,246,225),outline=(65,48,60,220),width=2)
+ draw.text(((540-(right-left-24))//2,position),label,font=ft,fill="#fffaf4",stroke_width=2,stroke_fill="#493b46")
 def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
  photo=real_outfit_photo(seed)
  if photo is None:
