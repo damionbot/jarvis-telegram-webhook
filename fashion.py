@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JARVIS Fashion This-or-That Shorts; procedural artwork keeps the workflow free."""
+"""JARVIS Fashion This-or-That Shorts using licensed real outfit photography."""
 import json, os, pathlib, random, subprocess, time, urllib.parse, urllib.request, html, re
 from PIL import Image, ImageDraw, ImageFont
 
@@ -128,19 +128,28 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  seen=set()
  def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source):
   text_blob=(title+" "+description).lower()
-  if blocked.search(text_blob) or not outfit_cues.search(text_blob): return None
+  # Never accept explicit non-outfit content, drawings, product-only shots, or unsafe imagery.
+  if blocked.search(text_blob): return None
+  # Commons/LOC results are already returned from a style-specific search. Permit
+  # sparse catalogue descriptions there because genuine archival fashion photos
+  # often have little descriptive metadata. Openverse must still describe clothing.
+  if not outfit_cues.search(text_blob) and source not in ("Commons","Library of Congress"):
+   return None
+  if source in ("Commons","Library of Congress") and not text_blob.strip():
+   return None
   if license_name.lower().strip() not in license_ok: return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
-  if width<500 or height<500 or height/max(1,width)<0.55 or height/max(1,width)>3.0: return None
+  # Slightly relaxed dimensions: retain usable full-body portrait photographs.
+  if width<420 or height<320 or height/max(1,width)<0.42 or height/max(1,width)>3.5: return None
   if not image_url or image_url in USED_PHOTOS or image_url in seen: return None
   seen.add(image_url)
   try:
    req=urllib.request.Request(image_url,headers=headers)
    with urllib.request.urlopen(req,timeout=22) as response: raw=response.read()
    photo=Image.open(BytesIO(raw)).convert("RGB")
-   if photo.width<560 or photo.height<380: return None
+   if photo.width<420 or photo.height<300: return None
    sample=photo.resize((96,96)).convert("L")
-   if sample.getextrema()[1]-sample.getextrema()[0]<24: return None
+   if sample.getextrema()[1]-sample.getextrema()[0]<18: return None
    USED_PHOTOS.add(image_url)
    PHOTO_CREDITS.append(f"{author or 'Unknown author'} — {title}: {page_url} ({license_name})")
    log(f"[fashion] accepted {source} photo for {style}: {title} ({photo.width}x{photo.height}, {license_name})")
