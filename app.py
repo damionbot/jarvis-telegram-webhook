@@ -407,7 +407,7 @@ def latest_workflow_status(repository, workflow, token, branch=None):
 
 
 def show_status(chat_id):
-    """Show the latest story and clipper workflow states."""
+    """Show the latest story, clipper and fashion workflow states."""
     send_message(chat_id, "🔎 Checking JARVIS workflow status...")
     story = latest_workflow_status(LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
     clipper = latest_workflow_status(LAUNCHER_REPOSITORY, CLIPPER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
@@ -499,8 +499,8 @@ def handle_message(message):
         start_clip_request(chat_id)
         return
 
-    if text == "✂️ AI Clipper (legacy)":
-        start_clip_request(chat_id)
+    if text == "📖 Reddit Stories (legacy)":
+        show_story_options(chat_id)
         return
 
     if cmd == "/part":
@@ -589,7 +589,7 @@ def handle_message(message):
         return
 
     if text:
-        send_message(chat_id, "Use /story to create a new Reddit story or /part to continue one. Type /help for commands.")
+        send_message(chat_id, "Use /fashion for a new This-or-That fashion Short. Legacy tools: /clip, /story and /part. Type /help for commands.")
 
 
 @app.get("/")
