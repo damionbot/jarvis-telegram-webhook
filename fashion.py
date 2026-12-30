@@ -59,9 +59,9 @@ def sparkles(im,seed,n):
   if z>1: d.line((x-5,y,x+5,y),fill=(255,255,255,130)); d.line((x,y-5,x,y+5),fill=(255,255,255,130))
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
-def real_outfit_photo(seed,style):
+def real_outfit_photo(seed,style,top_name,bottom_name):
  from io import BytesIO
- query=f'"{style}" fashion outfit full length clothing'
+ query=f'"{style}" {top_name} {bottom_name} outfit fashion full length clothing'
  params=urllib.parse.urlencode({
   "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
   "gsrlimit":30,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata",
@@ -137,7 +137,7 @@ def draw_choice_label(draw, text, position):
  draw.rounded_rectangle((left,top,right,bottom),12,fill=(255,250,246,225),outline=(65,48,60,220),width=2)
  draw.text(((540-(right-left-24))//2,position),label,font=ft,fill="#fffaf4",stroke_width=2,stroke_fill="#493b46")
 def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
- photo=real_outfit_photo(seed,style)
+ photo=real_outfit_photo(seed,style,top_name,bottom_name)
  if photo is None:
   raise RuntimeError("No suitable licensed real outfit photo found. No drawn fallback or duplicate will be used.")
  # Fit the full photograph so shoes and accessories remain visible.
