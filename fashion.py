@@ -117,8 +117,19 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   f"{top_name} {bottom_name} fashion outfit",
   f"{style} full body clothing outfit",
  ]
+ # First exhaust style/garment-specific searches. Then use a controlled
+ # general-fashion fallback: less aesthetic-specific, but still searches for
+ # real clothing outfits rather than random portraits or product shots.
+ broad_fallback_queries=[
+  "street style outfit full body clothing photograph",
+  "everyday casual outfit full length clothing photo",
+  "fashion outfit people wearing clothes full body",
+  "casual street fashion clothing portrait full length",
+ ]
  queries=list(dict.fromkeys(queries+garment_queries))[:4]
  openverse_query=queries[0]
+ commons_queries=list(dict.fromkeys(queries+broad_fallback_queries))
+ loc_queries=list(dict.fromkeys(queries[:3]+broad_fallback_queries[:3]))
  # One Openverse request per style avoids exhausting its anonymous rate limit.
  # Commons below still tries the style and garment-specific searches.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
@@ -128,15 +139,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  seen=set()
  def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source):
   text_blob=(title+" "+description).lower()
-  # Never accept explicit non-outfit content, drawings, product-only shots, or unsafe imagery.
+  # Keep the fallback forgiving, not random: every provider must still give
+  # at least one clothing/outfit cue in its title, description, or tags.
   if blocked.search(text_blob): return None
-  # Commons/LOC results are already returned from a style-specific search. Permit
-  # sparse catalogue descriptions there because genuine archival fashion photos
-  # often have little descriptive metadata. Openverse must still describe clothing.
-  if not outfit_cues.search(text_blob) and source not in ("Commons","Library of Congress"):
-   return None
-  if source in ("Commons","Library of Congress") and not text_blob.strip():
-   return None
+  if not outfit_cues.search(text_blob): return None
   if license_name.lower().strip() not in license_ok: return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
   # Slightly relaxed dimensions: retain usable full-body portrait photographs.
@@ -198,8 +204,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commons fallback")
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
  commons_seen=0
- for query in queries[:4]:
-  params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":50,"format":"json"})
+ for query in commons_queries:
+  params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":35,"format":"json"})
   req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
   try:
    with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
@@ -231,7 +237,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # public and keyless; accept only records explicitly marked public domain or CC0.
  # This avoids treating a vague "rights unknown" notice as permission to reuse.
  loc_seen=0
- for query in queries[:3]:
+ for query in loc_queries:
   params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
   req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
   try:
