@@ -463,10 +463,11 @@ def handle_message(message):
         }
         send_message(
             chat_id,
-            "JARVIS Reddit Stories is ready.\n\n"
-            "📖 /story — create a new Reddit story\n"
-            "➡️ /part — continue an existing story\n"
-            "📊 /status — check story and clipper runs\n"
+            "JARVIS Fashion Shorts is ready.\n\n"
+            "💗 /fashion — create a This-or-That outfit Short\n"
+            "✂️ /clip — legacy video clipper\n"
+            "📊 /status — check workflow runs\n"
+            "📖 /story and /part — legacy story tools\n"
             "❌ /cancel — cancel the current request",
             keyboard,
         )
