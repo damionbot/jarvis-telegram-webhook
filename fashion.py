@@ -49,6 +49,7 @@ PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
 OPENVERSE_SEARCH_CACHE={}
+OPENVERSE_PAGE_SIZE=20  # Anonymous Openverse API requests are limited to 20 results per page.
 COMMONS_SEARCH_CACHE={}
 LOC_SEARCH_CACHE={}
 COMMONS_DETAIL_CACHE={}
@@ -227,7 +228,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    if query in OPENVERSE_SEARCH_CACHE:
     payload=OPENVERSE_SEARCH_CACHE[query]
    else:
-    params=urllib.parse.urlencode({"q":query,"page_size":40,"license_type":"commercial","category":"photograph","mature":"false"})
+    params=urllib.parse.urlencode({"q":query,"page_size":OPENVERSE_PAGE_SIZE,"license_type":"all","category":"photograph","mature":"false"})
     # Pace unique anonymous Openverse requests; cached broad searches are reused
     # across styles so one successful result pool can supply many unique options.
     wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
@@ -238,6 +239,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     OPENVERSE_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    openverse_seen+=len(results)
+   log(f"[fashion] Openverse returned {len(results)} photo results for {query}")
    for item in results:
     lic=str(item.get("license") or "").lower().strip()
     if lic not in license_ok: continue
