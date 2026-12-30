@@ -221,19 +221,19 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  openverse_seen=0
  openverse_queries=list(dict.fromkeys([openverse_query, broad_fallback_queries[0]]))
  for query in ([] if OPENVERSE_DISABLED else openverse_queries):
-  if query in OPENVERSE_SEARCH_CACHE:
-   payload=OPENVERSE_SEARCH_CACHE[query]
-  else:
-   params=urllib.parse.urlencode({"q":query,"page_size":40,"license_type":"commercial","category":"photograph","mature":"false"})
-   # Pace unique anonymous Openverse requests; cached broad searches are reused
-   # across styles so one successful result pool can supply many unique options.
-   wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
-   if wait: time.sleep(wait)
-   req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
-   OPENVERSE_LAST_REQUEST=time.monotonic()
-   with urllib.request.urlopen(req,timeout=15) as response: payload=json.loads(response.read())
-   OPENVERSE_SEARCH_CACHE[query]=payload
   try:
+   if query in OPENVERSE_SEARCH_CACHE:
+    payload=OPENVERSE_SEARCH_CACHE[query]
+   else:
+    params=urllib.parse.urlencode({"q":query,"page_size":40,"license_type":"commercial","category":"photograph","mature":"false"})
+    # Pace unique anonymous Openverse requests; cached broad searches are reused
+    # across styles so one successful result pool can supply many unique options.
+    wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
+    if wait: time.sleep(wait)
+    req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
+    OPENVERSE_LAST_REQUEST=time.monotonic()
+    with urllib.request.urlopen(req,timeout=15) as response: payload=json.loads(response.read())
+    OPENVERSE_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    openverse_seen+=len(results)
    for item in results:
