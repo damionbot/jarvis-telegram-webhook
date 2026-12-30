@@ -25,14 +25,17 @@ ADD_JARVIS_HASHTAG=os.getenv("FASHION_ADD_JARVIS_HASHTAG","false").lower() in ("
 CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMENTAL_MOTION}
 def normalize_commons_license(value):
  lic=html.unescape(str(value or "")).lower().strip()
- # Reject non-commercial variants before the broader CC BY match.
- if re.search(r"\bby-nc(?:-sa)?\b|non.?commercial",lic):
+ # Reject non-commercial and no-derivatives variants before broader matches.
+ if re.search(r"\bby[\s-]*nc(?:[\s-]*sa)?\b|non.?commercial",lic):
   return "noncommercial"
- if "by-sa" in lic or "attribution-sharealike" in lic:
+ if re.search(r"\bby[\s-]*nd\b|no.?derivatives",lic):
+  return "no-derivatives"
+ # Commons uses both spaced and hyphenated spellings, with or without versions.
+ if re.search(r"\bcc[\s-]*by[\s-]*sa(?:[\s-]|$)|attribution[\s-]*sharealike",lic):
   return "by-sa"
- if re.search(r"\bcc by(?:\s|$)",lic):
+ if re.search(r"\bcc[\s-]*by(?:[\s-]|$)|^attribution(?:\s|$)",lic):
   return "by"
- if "cc0" in lic:
+ if re.search(r"\bcc[\s-]*zero\b|\bcc0\b",lic):
   return "cc0"
  if "public domain" in lic or "pdm" in lic:
   return "pdm"
@@ -535,11 +538,13 @@ def main():
   if len(selected)>=ROUND_COUNT*2: break
  usable_count=(len(selected)//2)*2
  if usable_count<ROUND_COUNT*2:
-  log(f"[fashion] only {usable_count} usable unique photos were found; continuing with {usable_count//2} complete pairs instead of crashing")
- if usable_count<2:
-  raise RuntimeError(f"Only {usable_count} usable unique outfit photos were found across {len(styles_to_try)} style choices; at least 2 are needed for one complete pair.")
- selected=selected[:usable_count]
- PHOTO_CREDITS[:]=PHOTO_CREDITS[:usable_count]
+  raise RuntimeError(
+   f"Only {usable_count} usable unique outfit photos were found across {len(styles_to_try)} style choices; "
+   f"exactly {ROUND_COUNT*2} are required for {ROUND_COUNT} complete pairs. "
+   "No shortened video will be uploaded."
+  )
+ selected=selected[:ROUND_COUNT*2]
+ PHOTO_CREDITS[:]=PHOTO_CREDITS[:ROUND_COUNT*2]
  styles=[item[0] for item in selected]
  pairs=[(selected[i][1],selected[i+1][1]) for i in range(0,usable_count,2)]
  video=render(seed,age,pairs)
