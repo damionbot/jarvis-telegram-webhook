@@ -212,7 +212,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "street style clothing full length photograph",
   "people wearing everyday clothes full body photograph",
  ]))[:5]
- log("[fashion] 10-layer fallback ladder: "+" -> ".join(FALLBACK_LAYERS))
+ log(f"[fashion] {len(FALLBACK_LAYERS)}-layer fallback ladder: "+" -> ".join(FALLBACK_LAYERS))
  # Two bounded Openverse queries per style: first the aesthetic, then a broad
  # street-style pool cached and reused to supply distinct options.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
