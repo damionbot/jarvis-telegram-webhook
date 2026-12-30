@@ -226,7 +226,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  commons_seen=0
  for query in commons_queries:
   params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":35,"format":"json"})
-  if COMMONS_RATE_LIMITED:
+  if COMMONS_RATE_LIMITED and query not in COMMONS_SEARCH_CACHE:
    log("[fashion] Commons is rate-limited; using only already-cached results for this style.")
    break
   try:
