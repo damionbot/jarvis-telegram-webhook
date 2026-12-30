@@ -501,6 +501,8 @@ def render(seed,age,pairs):
  run(["ffmpeg","-y","-hide_banner","-loglevel","error",*ins,"-filter_complex",";".join(filt),"-map",f"[v{len(clips)-1}]","-t",str(TARGET_DURATION),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",str(out)])
  return out
 def upload(video,age,styles):
+ if len(styles)!=ROUND_COUNT*2:
+  raise RuntimeError(f"Refusing upload: expected {ROUND_COUNT*2} photo options for {ROUND_COUNT} pairs, got {len(styles)}.")
  if not (YT_ID and YT_SECRET and YT_REFRESH): raise RuntimeError("Missing YouTube OAuth secrets.")
  from google.oauth2.credentials import Credentials
  from google.auth.transport.requests import Request
