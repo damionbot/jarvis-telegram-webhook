@@ -9,6 +9,11 @@ WORK=pathlib.Path("fashion_work"); OUT=pathlib.Path("out")
 TG=os.getenv("TELEGRAM_BOT_TOKEN","").strip(); CHAT=os.getenv("TELEGRAM_CHAT_ID","").strip()
 YT_ID=os.getenv("YOUTUBE_CLIENT_ID","").strip(); YT_SECRET=os.getenv("YOUTUBE_CLIENT_SECRET","").strip(); YT_REFRESH=os.getenv("YOUTUBE_REFRESH_TOKEN","").strip()
 BRAND=os.getenv("FASHION_BRAND","JARVIS FASHION").strip()[:28]
+ENABLE_EXPERIMENTAL_MOTION=os.getenv("ENABLE_EXPERIMENTAL_MOTION","false").lower() in ("1","true","yes")
+MOTION_MODE="static"
+EMOJI_CLUSTER=os.getenv("FASHION_EMOJI_CLUSTER","😜😉🫶🎀").strip()
+ADD_JARVIS_HASHTAG=os.getenv("FASHION_ADD_JARVIS_HASHTAG","false").lower() in ("1","true","yes")
+CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMENTAL_MOTION}
 USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 AGES=["12","13","14","15","16","17","18+"]
@@ -71,7 +76,28 @@ def real_outfit_photo(slot):
   except Exception as e:
    log("[fashion] photo download failed:",photo_id,str(e)[:120])
  return None
-def card(seed,style,top_name,bottom_name,c1,c2,palette):
+def option_slug(value):
+ return re.sub(r"[^a-z0-9]+","",str(value).lower()) or "style"
+def build_description(option_a,option_b,category_noun="outfits",emoji_cluster=None,add_brand=None):
+ emoji=EMOJI_CLUSTER if emoji_cluster is None else emoji_cluster
+ brand=ADD_JARVIS_HASHTAG if add_brand is None else bool(add_brand)
+ tags=[f"#{option_slug(option_a)}",f"#{option_slug(option_b)}","#aesthetic","#choose","#cute","#challenge"]
+ if brand: tags.append("#jarvisfashion")
+ return f"{option_a} or {option_b} what's your favourite {category_noun} {emoji} "+" ".join(tags)
+def fit_label(text, max_width, start_size=22):
+ label=str(text).strip().title()
+ size=start_size
+ measure=ImageDraw.Draw(Image.new("RGB",(1,1)))
+ while size>12 and measure.textbbox((0,0),label,font=font(size,True))[2] > max_width: size-=1
+ return label,font(size,True)
+def draw_choice_label(draw, text, position):
+ label,ft=fit_label(text,390,22)
+ bbox=draw.textbbox((0,0),label,font=ft,stroke_width=2)
+ tw=bbox[2]-bbox[0]; th=bbox[3]-bbox[1]
+ x=(540-tw)//2; y=position
+ draw.rounded_rectangle((x-12,y-7,x+tw+12,y+th+7),12,fill=(255,250,246,225),outline=(65,48,60,220),width=2)
+ draw.text((x,y),label,font=ft,fill="#fffaf4",stroke_width=2,stroke_fill="#493b46")
+def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
  photo=real_outfit_photo(seed)
  if photo is None:
   raise RuntimeError("Could not find enough openly licensed real outfit photographs on Wikimedia Commons. No drawn fallback will be used.")
@@ -84,7 +110,7 @@ def card(seed,style,top_name,bottom_name,c1,c2,palette):
  im.alpha_composite(photo.convert("RGBA"),(x,y))
  d=ImageDraw.Draw(im,"RGBA")
  d.rounded_rectangle((18,15,300,48),15,fill=(255,255,255,220),outline=(255,255,255,240),width=1)
- d.text((30,22),f"OUTFIT OPTION {len(USED_PHOTOS)}",font=font(15,True),fill="#55465e")
+ draw_choice_label(d,style,15 if label_position=="top" else 350)
  return im
 def intro(age,seed):
  a,b=PALETTES[seed%len(PALETTES)]; im=bg((W,H),a,b); sparkles(im,seed,120); d=ImageDraw.Draw(im,"RGBA")
@@ -140,7 +166,8 @@ def upload(video,age,styles):
  creds=Credentials(None,refresh_token=YT_REFRESH,token_uri="https://oauth2.googleapis.com/token",client_id=YT_ID,client_secret=YT_SECRET,scopes=["https://www.googleapis.com/auth/youtube.upload"])
  creds.refresh(Request()); yt=build("youtube","v3",credentials=creds,cache_discovery=False)
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
- desc=f"Which outfit are you choosing? Comment TOP or BOTTOM 💗\n\nEight real photographed outfit options.\n\nPhoto credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
+ desc=build_description(styles[0],styles[1],category_noun="outfits")
+ desc += "\\n\\nPhoto credits / licenses:\\n"+ "\\n".join(PHOTO_CREDITS)+"\\n\\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
  body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids": False}}
  req=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=True)
@@ -155,7 +182,7 @@ def main():
  for i in range(4):
   s1,t1,b1=styles[i*2]; s2,t2,b2=styles[i*2+1]; pal=PALETTES[rng.randrange(len(PALETTES))]
   c=rng.sample(COLORS,4)
-  pairs.append((card(seed+i,s1,t1,b1,c[0],c[1],pal),card(seed+i+1,s2,t2,b2,c[2],c[3],pal)))
+  pairs.append((card(seed+i,s1,t1,b1,c[0],c[1],pal,"top"),card(seed+i+1,s2,t2,b2,c[2],c[3],pal,"bottom")))
  log(f"[fashion] age={age}; sourcing eight real outfit photographs under reusable open licenses")
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
