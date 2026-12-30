@@ -15,6 +15,7 @@ LAUNCHER_GITHUB_TOKEN = os.environ.get("LAUNCHER_GITHUB_TOKEN", "").strip() or G
 LAUNCHER_REPOSITORY = os.environ.get("LAUNCHER_REPOSITORY", "damionbot/jarvis-studio-launcher.").strip()
 LAUNCHER_WORKFLOW = os.environ.get("LAUNCHER_WORKFLOW", "launch.yml").strip()
 CLIPPER_WORKFLOW = os.environ.get("CLIPPER_WORKFLOW", "clipper.yml").strip()
+FASHION_WORKFLOW = os.environ.get("FASHION_WORKFLOW", "fashion.yml").strip()
 ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 OWNER_CLAIM_CODE = os.environ.get("OWNER_CLAIM_CODE", "").strip()
@@ -197,6 +198,40 @@ def dispatch_clipper(video_url, chat_id, telegram_file_id=""):
     app.logger.info("AI Clipper dispatched to %s/%s", LAUNCHER_REPOSITORY, CLIPPER_WORKFLOW)
 
 
+def dispatch_fashion(chat_id):
+    """Trigger the JARVIS Fashion workflow through the free public launcher."""
+    if not LAUNCHER_GITHUB_TOKEN or not LAUNCHER_REPOSITORY:
+        raise RuntimeError("The JARVIS Launcher GitHub connection is not configured on the webhook host.")
+    url = f"{GITHUB_API}/repos/{LAUNCHER_REPOSITORY}/actions/workflows/{FASHION_WORKFLOW}/dispatches"
+    headers = {
+        "Authorization": f"Bearer {LAUNCHER_GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    payload = {"ref": "main", "inputs": {"telegram_chat_id": str(chat_id)}}
+    response = requests.post(url, headers=headers, json=payload, timeout=20)
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("message", "")
+        except Exception:
+            detail = response.text[:300]
+        raise RuntimeError(
+            f"Fashion workflow dispatch failed (HTTP {response.status_code}): "
+            f"{detail or 'check launcher token permissions and fashion.yml'}"
+        )
+    app.logger.info("JARVIS Fashion dispatched to %s/%s", LAUNCHER_REPOSITORY, FASHION_WORKFLOW)
+
+
+def start_fashion_request(chat_id):
+    user_states.pop(chat_id, None)
+    send_message(chat_id, "💗 JARVIS is creating a 39-second This-or-That fashion Short with a randomly selected age category...")
+    try:
+        dispatch_fashion(chat_id)
+        send_message(chat_id, "✅ Fashion Short workflow started! I’ll message you when the video is ready.")
+    except Exception as exc:
+        send_message(chat_id, f"❌ I couldn't start the Fashion workflow: {exc}")
+
+
 def start_clip_request(chat_id):
     user_states[chat_id] = {"state": "clip_url"}
     keyboard = {
@@ -376,6 +411,7 @@ def show_status(chat_id):
     send_message(chat_id, "🔎 Checking JARVIS workflow status...")
     story = latest_workflow_status(LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
     clipper = latest_workflow_status(LAUNCHER_REPOSITORY, CLIPPER_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
+    fashion = latest_workflow_status(LAUNCHER_REPOSITORY, FASHION_WORKFLOW, LAUNCHER_GITHUB_TOKEN, "main")
 
     def describe(label, result):
         if result.get("error"):
@@ -402,7 +438,7 @@ def show_status(chat_id):
         suffix = f"\n{link}" if link else ""
         return f"{label}: {icon} {wording}{suffix}"
 
-    send_message(chat_id, "📊 JARVIS STATUS\n\n" + describe("📖 Reddit Story", story) + "\n\n" + describe("✂️ AI Clipper", clipper))
+    send_message(chat_id, "📊 JARVIS STATUS\n\n" + describe("📖 Reddit Story", story) + "\n\n" + describe("✂️ AI Clipper", clipper) + "\n\n" + describe("💗 Fashion Shorts", fashion))
 
 
 def handle_message(message):
@@ -418,8 +454,9 @@ def handle_message(message):
         user_states.pop(chat_id, None)
         keyboard = {
             "keyboard": [
-                [{"text": "📖 New Reddit Story"}, {"text": "➡️ Continue a Story"}],
-                [{"text": "✂️ AI Clipper"}, {"text": "📊 Status"}],
+                [{"text": "💗 Fashion This or That"}],
+                [{"text": "✂️ AI Clipper (legacy)"}, {"text": "📊 Status"}],
+                [{"text": "📖 Reddit Stories (legacy)"}],
                 [{"text": "❌ Cancel"}],
             ],
             "resize_keyboard": True,
@@ -433,6 +470,10 @@ def handle_message(message):
             "❌ /cancel — cancel the current request",
             keyboard,
         )
+        return
+
+    if cmd == "/fashion" or text == "💗 Fashion This or That":
+        start_fashion_request(chat_id)
         return
 
     if cmd == "/status" or text == "📊 Status":
@@ -454,7 +495,11 @@ def handle_message(message):
         start_new_story(chat_id, argument[1].strip() if len(argument) > 1 else "")
         return
 
-    if text == "✂️ AI Clipper":
+    if text in ("✂️ AI Clipper", "✂️ AI Clipper (legacy)"):
+        start_clip_request(chat_id)
+        return
+
+    if text == "✂️ AI Clipper (legacy)":
         start_clip_request(chat_id)
         return
 
@@ -549,7 +594,7 @@ def handle_message(message):
 
 @app.get("/")
 def home():
-    return "JARVIS Reddit Stories Telegram webhook is online!"
+    return "JARVIS Fashion Shorts Telegram webhook is online!"
 
 
 @app.get("/healthz")
