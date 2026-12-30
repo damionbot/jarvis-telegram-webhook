@@ -18,6 +18,18 @@ MOTION_MODE="static"
 EMOJI_CLUSTER=os.getenv("FASHION_EMOJI_CLUSTER","😜😉🫶🎀").strip()
 ADD_JARVIS_HASHTAG=os.getenv("FASHION_ADD_JARVIS_HASHTAG","false").lower() in ("1","true","yes")
 CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMENTAL_MOTION}
+FALLBACK_LAYERS=(
+ "Openverse: aesthetic-specific",
+ "Openverse: garment combination",
+ "Commons: aesthetic-specific",
+ "Commons: garment combination",
+ "Commons: top-and-bottom combination",
+ "Commons: full-body outfit photography",
+ "Commons: everyday street-style photography",
+ "Library of Congress: aesthetic-specific",
+ "Library of Congress: street-style clothing photography",
+ "Library of Congress: people wearing everyday clothing",
+)
 USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
@@ -142,19 +154,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "street style clothing full length photograph",
   "people wearing everyday clothes full body photograph",
  ]))[:3]
- fallback_layers=[
-  "Openverse: aesthetic-specific",
-  "Openverse: garment combination",
-  "Commons: aesthetic-specific",
-  "Commons: garment combination",
-  "Commons: top-and-bottom combination",
-  "Commons: full-body outfit photography",
-  "Commons: everyday street-style photography",
-  "Library of Congress: aesthetic-specific",
-  "Library of Congress: street-style clothing photography",
-  "Library of Congress: people wearing everyday clothing",
- ]
- log("[fashion] 10-layer fallback ladder: "+" -> ".join(fallback_layers))
+ log("[fashion] 10-layer fallback ladder: "+" -> ".join(FALLBACK_LAYERS))
  # One Openverse request per style avoids exhausting its anonymous rate limit.
  # Commons below still tries the style and garment-specific searches.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
