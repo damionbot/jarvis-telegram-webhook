@@ -49,6 +49,8 @@ PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
 OPENVERSE_SEARCH_CACHE={}
+PINTEREST_PIN_CACHE=None
+PINTEREST_PIN_CACHE_LOADED=False
 OPENVERSE_PAGE_SIZE=20  # Anonymous Openverse API requests are limited to 20 results per page.
 COMMONS_SEARCH_CACHE={}
 LOC_SEARCH_CACHE={}
@@ -196,7 +198,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   # For broad fallback searches, a person/model cue is acceptable because the
   # query itself explicitly asks for a full-body outfit photograph.
   if not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)): return None
-  if license_name.lower().strip() not in license_ok: return None
+  permission_basis = license_name.lower().strip()
+  if permission_basis not in license_ok and permission_basis != "user-confirmed-permission": return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
   # Slightly relaxed dimensions: retain usable full-body portrait photographs.
   if width<320 or height<240 or height/max(1,width)<0.32 or height/max(1,width)>4.2: return None
@@ -210,13 +213,68 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    sample=photo.resize((96,96)).convert("L")
    if sample.getextrema()[1]-sample.getextrema()[0]<18: return None
    USED_PHOTOS.add(image_url)
-   PHOTO_CREDITS.append(f"{author or 'Unknown author'} — {title}: {page_url} ({license_name})")
+   credit_label = "user-confirmed reuse permission" if permission_basis == "user-confirmed-permission" else license_name
+   PHOTO_CREDITS.append(f"{author or 'Unknown author'} — {title}: {page_url} ({credit_label})")
    actual_label=label_from_photo(text_blob)
    log(f"[fashion] accepted {source} photo as {actual_label}: {title} ({photo.width}x{photo.height}, {license_name})")
    return photo,actual_label
   except Exception as e:
    log(f"[fashion] rejected {source} image:",title,type(e).__name__,str(e)[:100])
    return None
+ # Pinterest is first-choice, restricted to Pins the account owns and explicitly cleared with #jarvisreuse.
+ global PINTEREST_PIN_CACHE, PINTEREST_PIN_CACHE_LOADED
+ pinterest_token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+ if pinterest_token:
+  try:
+   if not PINTEREST_PIN_CACHE_LOADED:
+    pin_headers = {"Authorization": f"Bearer {pinterest_token}", "Accept": "application/json", **headers}
+    pin_params = urllib.parse.urlencode({"pin_filter": "exclude_repins", "page_size": 100})
+    pin_req = urllib.request.Request("https://api.pinterest.com/v5/pins?" + pin_params, headers=pin_headers)
+    with urllib.request.urlopen(pin_req, timeout=18) as response:
+     pin_payload = json.loads(response.read())
+    PINTEREST_PIN_CACHE = pin_payload.get("items") or []
+    PINTEREST_PIN_CACHE_LOADED = True
+    log(f"[fashion] Pinterest returned {len(PINTEREST_PIN_CACHE)} owned Pin candidates")
+   eligible = []
+   style_words = set(re.findall(r"[a-z0-9]+", style.lower()))
+   for pin in PINTEREST_PIN_CACHE or []:
+    if not pin.get("is_owner", False):
+     continue
+    text_meta = " ".join(str(pin.get(k) or "") for k in ("title", "description", "alt_text"))
+    if "#jarvisreuse" not in text_meta.lower():
+     continue
+    media = pin.get("media") or {}
+    if media.get("media_type") != "image":
+     continue
+    variants = [v for v in (media.get("images") or {}).values() if isinstance(v, dict) and v.get("url")]
+    if not variants:
+     continue
+    best = max(variants, key=lambda v: int(v.get("width") or 0) * int(v.get("height") or 0))
+    metadata = (text_meta + " " + str(pin.get("link") or "")).lower()
+    score = sum(1 for word in style_words if len(word) > 2 and word in metadata)
+    eligible.append((score, pin, best, text_meta))
+   eligible.sort(key=lambda item: item[0], reverse=True)
+   for score, pin, variant, text_meta in eligible:
+    pin_id = str(pin.get("id") or "")
+    photo = usable_photo(
+     str(variant.get("url") or ""),
+     html.unescape(str(pin.get("title") or "Pinterest outfit")),
+     html.unescape(text_meta),
+     "user-confirmed-permission",
+     str((pin.get("board_owner") or {}).get("username") or "Pinterest account owner"),
+     f"https://www.pinterest.com/pin/{pin_id}/" if pin_id else "https://www.pinterest.com/",
+     int(variant.get("width") or 0), int(variant.get("height") or 0),
+     "image/jpeg", "Pinterest", broad_search=True
+    )
+    if photo is not None:
+     log(f"[fashion] accepted Pinterest image for {style} (match score={score})")
+     return photo
+   log(f"[fashion] no owned, #jarvisreuse-cleared Pinterest image matched {style}; using existing fallbacks")
+  except Exception as e:
+   log("[fashion] Pinterest source unavailable; continuing with existing providers:", type(e).__name__, str(e)[:160])
+ else:
+  log("[fashion] Pinterest token not configured; continuing with existing providers")
+
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
