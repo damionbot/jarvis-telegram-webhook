@@ -208,7 +208,7 @@ def dispatch_fashion(chat_id):
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    payload = {"ref": "main", "inputs": {"telegram_chat_id": str(chat_id)}}
+    payload = {"ref": "main", "inputs": {"telegram_chat_id": str(chat_id), "test_only": True}}
     response = requests.post(url, headers=headers, json=payload, timeout=20)
     if response.status_code >= 400:
         try:
@@ -224,7 +224,7 @@ def dispatch_fashion(chat_id):
 
 def start_fashion_request(chat_id):
     user_states.pop(chat_id, None)
-    send_message(chat_id, "💗 JARVIS is creating a 38-second This-or-That fashion Short with a randomly selected age category...")
+    send_message(chat_id, "💗 JARVIS is preparing a TEST render of the 38-second, 12-round This-or-That Short. It will not publish to YouTube.")
     try:
         dispatch_fashion(chat_id)
         send_message(chat_id, "📨 Fashion request accepted by GitHub. I’m waiting for a runner to start; I’ll send a separate confirmation when generation actually begins.")
