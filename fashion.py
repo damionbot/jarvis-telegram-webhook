@@ -21,6 +21,7 @@ CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMEN
 USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
+OPENVERSE_DISABLED=False
 AGES=["12","13","14","15","16","17","18+"]
 PALETTES=[("#f5c7d9","#d9c9f7"),("#c9dff4","#eac8e8"),("#f4d4bd","#d7d8f5"),("#cce9df","#f0d2e5"),("#e8d5f5","#c9e5f1")]
 STYLES=[
@@ -107,13 +108,12 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "romantic casual":["romantic floral blouse outfit","midi skirt fashion clothing","soft feminine casual style"],
   "classic preppy":["classic preppy outfit","knit vest pleated trousers","college casual fashion"]
  }
- queries=style_terms.get(style,[f"{style} fashion outfit clothing"])[:2]
- # If an aesthetic term is too niche for the index, search the exact garments
- # separately rather than failing the entire 12-round video.
- queries += [f"{top_name} outfit fashion",f"{bottom_name} outfit fashion"]
+ queries=style_terms.get(style,[f"{style} fashion outfit clothing"])[:1]
+ # One Openverse request per style avoids exhausting its anonymous rate limit.
+ # Commons below still tries the style and garment-specific searches.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render",re.I)
- outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear",re.I)
+ outfit_cues=re.compile(r"outfit|clothing|clothes|wearing|wear|attire|wardrobe|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear|look",re.I)
  license_ok={"cc0","pdm","by","by-sa","cc-by","cc-by-sa","public domain"}
  seen=set()
  def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source):
@@ -121,7 +121,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   if blocked.search(text_blob) or not outfit_cues.search(text_blob): return None
   if license_name.lower().strip() not in license_ok: return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
-  if width<600 or height<700 or height/max(1,width)<0.9 or height/max(1,width)>2.6: return None
+  if width<500 or height<500 or height/max(1,width)<0.55 or height/max(1,width)>3.0: return None
   if not image_url or image_url in USED_PHOTOS or image_url in seen: return None
   seen.add(image_url)
   try:
@@ -141,11 +141,11 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
- for query in queries:
+ for query in ([] if OPENVERSE_DISABLED else queries):
   params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","mature":"false"})
   # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
   # the public limit instead of allowing a burst of searches to kill the whole render.
-  wait=max(0.0,7.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
+  wait=max(0.0,15.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
   if wait: time.sleep(wait)
   req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
   OPENVERSE_LAST_REQUEST=time.monotonic()
@@ -172,6 +172,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     if photo is not None: return photo
   except Exception as e:
    log("[fashion] Openverse search unavailable:",query,type(e).__name__,str(e)[:120])
+   if isinstance(e,urllib.error.HTTPError) and e.code==429:
+    OPENVERSE_DISABLED=True
+    log("[fashion] Openverse rate limit reached; disabling it for this render and continuing with Commons.")
+    break
  log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commons fallback")
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
  commons_seen=0
