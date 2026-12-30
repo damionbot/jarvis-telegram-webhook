@@ -52,6 +52,9 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertTrue(any("Library of Congress" in layer for layer in fashion.FALLBACK_LAYERS))
         self.assertFalse(any("Commonkite" in layer for layer in fashion.FALLBACK_LAYERS))
 
+    def test_openverse_anonymous_page_size_stays_within_api_limit(self):
+        self.assertEqual(fashion.OPENVERSE_PAGE_SIZE, 20)
+
     def test_commons_license_normalization_rejects_noncommercial(self):
         self.assertEqual(fashion.normalize_commons_license("CC BY 4.0"), "by")
         self.assertEqual(fashion.normalize_commons_license("CC BY-SA 4.0"), "by-sa")
