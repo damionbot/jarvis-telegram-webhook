@@ -5,10 +5,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 W,H,FPS=576,1024,24
 INTRO_SECONDS=2.0
-ROUND_SECONDS=3.85
 TRANSITION_SECONDS=0.15
-ROUND_COUNT=10
-DURATION=INTRO_SECONDS+ROUND_COUNT*ROUND_SECONDS-(ROUND_COUNT*TRANSITION_SECONDS)
+ROUND_COUNT=6
+TARGET_DURATION=39.0
+def round_duration(pair_count):
+ if not 1 <= pair_count <= ROUND_COUNT:
+  raise ValueError(f"Expected between 1 and {ROUND_COUNT} pairs, got {pair_count}")
+ return (TARGET_DURATION-INTRO_SECONDS+pair_count*TRANSITION_SECONDS)/pair_count
+ROUND_SECONDS=round_duration(ROUND_COUNT)
+DURATION=TARGET_DURATION
 WORK=pathlib.Path("fashion_work"); OUT=pathlib.Path("out")
 TG=os.getenv("TELEGRAM_BOT_TOKEN","").strip(); CHAT=os.getenv("TELEGRAM_CHAT_ID","").strip()
 YT_ID=os.getenv("YOUTUBE_CLIENT_ID","").strip(); YT_SECRET=os.getenv("YOUTUBE_CLIENT_SECRET","").strip(); YT_REFRESH=os.getenv("YOUTUBE_REFRESH_TOKEN","").strip()
@@ -81,11 +86,11 @@ STYLES=[
 COLORS=["#f2c6d5","#b8cde5","#d7c8ed","#e6d7bf","#b8d9cd","#d7aeb7","#c4c4d8","#f0d8a9","#8ea8c8","#d4b8a5"]
 
 def log(*a): print(*a,flush=True)
-def run(args,timeout=240):
+def run(args,timeout=480):
  p=subprocess.run(args,text=True,capture_output=True,timeout=timeout)
  if p.returncode: raise RuntimeError((p.stderr or p.stdout)[-1800:])
  return p.stdout
-def read_url_with_retry(req, timeout=35, attempts=4):
+def read_url_with_retry(req, timeout=60, attempts=5):
  """Read a URL with bounded exponential backoff for transient network/API limits."""
  for attempt in range(attempts):
   try:
@@ -232,7 +237,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   seen.add(image_url)
   try:
    req=urllib.request.Request(image_url,headers=headers)
-   raw=read_url_with_retry(req,timeout=40,attempts=3)
+   raw=read_url_with_retry(req,timeout=60,attempts=4)
    photo=Image.open(BytesIO(raw)).convert("RGB")
    if photo.width<360 or photo.height<240: return None
    sample=photo.resize((96,96)).convert("L")
@@ -264,7 +269,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     if wait: time.sleep(wait)
     req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
     OPENVERSE_LAST_REQUEST=time.monotonic()
-    payload=json.loads(read_url_with_retry(req,timeout=35,attempts=4))
+    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=5))
     OPENVERSE_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    openverse_seen+=len(results)
@@ -308,7 +313,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
     if wait: time.sleep(wait)
     COMMONS_LAST_REQUEST=time.monotonic()
-    payload=json.loads(read_url_with_retry(req,timeout=35,attempts=4))
+    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=5))
     COMMONS_SEARCH_CACHE[query]=payload
    titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
    for offset in range(0,len(titles),35):
@@ -327,7 +332,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
      if wait: time.sleep(wait)
      COMMONS_LAST_REQUEST=time.monotonic()
-     detail_payload=json.loads(read_url_with_retry(detail_req,timeout=35,attempts=4))
+     detail_payload=json.loads(read_url_with_retry(detail_req,timeout=60,attempts=5))
      COMMONS_DETAIL_CACHE[cache_key]=detail_payload
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
@@ -367,7 +372,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     wait=max(0.0,3.0-(time.monotonic()-LOC_LAST_REQUEST))
     if wait: time.sleep(wait)
     LOC_LAST_REQUEST=time.monotonic()
-    payload=json.loads(read_url_with_retry(req,timeout=40,attempts=4))
+    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=5))
     LOC_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    loc_seen+=len(results)
@@ -471,10 +476,11 @@ def notify(msg):
   try: urllib.request.urlopen(req,timeout=25).read()
   except Exception as e: log("Telegram notice failed:",str(e)[:200])
 def render(seed,age,pairs):
- if len(pairs)!=ROUND_COUNT: raise ValueError(f"Expected {ROUND_COUNT} comparison rounds, got {len(pairs)}")
+ pair_count=len(pairs)
+ seconds_per_pair=round_duration(pair_count)
  WORK.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
  scenes=[intro(age,seed)]+[comparison(a,b,seed,i) for i,(a,b) in enumerate(pairs,1)]
- durations=[INTRO_SECONDS]+[ROUND_SECONDS]*ROUND_COUNT; clips=[]
+ durations=[INTRO_SECONDS]+[seconds_per_pair]*pair_count; clips=[]
  for i,(im,dur) in enumerate(zip(scenes,durations)):
   png=WORK/f"scene_{i}.png"; mp4=WORK/f"scene_{i}.mp4"; im.save(png)
   vf=f"scale=576:1024:force_original_aspect_ratio=decrease,pad=576:1024:(ow-iw)/2:(oh-ih)/2,fps={FPS},format=yuv420p"
@@ -485,10 +491,10 @@ def render(seed,age,pairs):
  offset=INTRO_SECONDS-TRANSITION_SECONDS
  filt.append(f"[0:v][1:v]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset:.2f}[v1]")
  for i in range(2,len(clips)):
-  offset+=ROUND_SECONDS-TRANSITION_SECONDS
+  offset+=seconds_per_pair-TRANSITION_SECONDS
   filt.append(f"[v{i-1}][{i}:v]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset:.2f}[v{i}]")
  out=OUT/"jarvis_fashion_this_or_that.mp4"
- run(["ffmpeg","-y","-hide_banner","-loglevel","error",*ins,"-filter_complex",";".join(filt),"-map",f"[v{len(clips)-1}]","-t",str(DURATION),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",str(out)])
+ run(["ffmpeg","-y","-hide_banner","-loglevel","error",*ins,"-filter_complex",";".join(filt),"-map",f"[v{len(clips)-1}]","-t",str(TARGET_DURATION),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",str(out)])
  return out
 def upload(video,age,styles):
  if not (YT_ID and YT_SECRET and YT_REFRESH): raise RuntimeError("Missing YouTube OAuth secrets.")
@@ -516,7 +522,7 @@ def main():
  seed=int(time.time()) ^ random.SystemRandom().randint(1,2**30); rng=random.Random(seed); age=rng.choice(AGES)
  USED_PHOTOS.clear(); PHOTO_CREDITS.clear()
  styles_to_try=rng.sample(STYLES,len(STYLES)); selected=[]
- log(f"[fashion] age={age}; finding {ROUND_COUNT*2} unique real outfit photos from {len(styles_to_try)} style choices")
+ log(f"[fashion] age={age}; finding up to {ROUND_COUNT*2} unique real outfit photos for {ROUND_COUNT} pairs from {len(styles_to_try)} style choices")
  for index,(style,top_name,bottom_name) in enumerate(styles_to_try):
   pal=PALETTES[rng.randrange(len(PALETTES))]; colors=rng.sample(COLORS,2)
   try:
@@ -526,21 +532,25 @@ def main():
   except RuntimeError as e:
    log(f"[fashion] skipping unavailable style {style} and trying another: {str(e)[:140]}")
   if len(selected)>=ROUND_COUNT*2: break
- if len(selected)<ROUND_COUNT*2:
-  raise RuntimeError(f"Only {len(selected)} of {ROUND_COUNT*2} unique real outfit photos were found across {len(styles_to_try)} style choices.")
+ usable_count=(len(selected)//2)*2
+ if usable_count<ROUND_COUNT*2:
+  log(f"[fashion] only {usable_count} usable unique photos were found; continuing with {usable_count//2} complete pairs instead of crashing")
+ if usable_count<2:
+  raise RuntimeError(f"Only {usable_count} usable unique outfit photos were found across {len(styles_to_try)} style choices; at least 2 are needed for one complete pair.")
+ selected=selected[:usable_count]
  styles=[item[0] for item in selected]
- pairs=[(selected[i][1],selected[i+1][1]) for i in range(0,ROUND_COUNT*2,2)]
+ pairs=[(selected[i][1],selected[i+1][1]) for i in range(0,usable_count,2)]
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
- duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; unique_photos={len(USED_PHOTOS)}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
- if len(USED_PHOTOS)!=ROUND_COUNT*2: raise RuntimeError(f"Expected {ROUND_COUNT*2} unique outfit photos, got {len(USED_PHOTOS)}")
+ duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; unique_photos={len(USED_PHOTOS)}; target_photos={len(pairs)*2}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
+ if len(USED_PHOTOS)!=len(pairs)*2: raise RuntimeError(f"Expected {len(pairs)*2} unique outfit photos, got {len(USED_PHOTOS)}")
  if abs(duration-DURATION)>0.15: raise RuntimeError(f"Duration check failed: {duration:.3f}s")
  if os.getenv("FASHION_TEST_ONLY","false").lower() in ("1","true","yes"):
   log("[fashion] TEST-ONLY mode: render validated; upload skipped.")
-  notify(f"🧪 JARVIS Fashion test render ready.\nAge category: {age}\nDuration: {duration:.1f}s. No upload was made.")
+  notify(f"🧪 JARVIS Fashion test render ready.\nPairs: {len(pairs)} | unique photos: {len(USED_PHOTOS)}\nAge category: {age}\nDuration: {duration:.1f}s. No upload was made.")
   return
  link=upload(video,age,styles)
- notify(f"💗 JARVIS Fashion Short uploaded privately for review!\nOpen YouTube Studio to add audio and approve it.\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
+ notify(f"💗 JARVIS Fashion Short uploaded privately for review!\nPairs: {len(pairs)} | unique photos: {len(USED_PHOTOS)}\nOpen YouTube Studio to add audio and approve it.\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
  log("[fashion] PRIVATE REVIEW UPLOAD SUCCESS",link)
 if __name__=="__main__":
  try: main()
