@@ -80,7 +80,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "y2k":["Y2K 2000s fashion outfit clothing","baby tee cargo pants outfit","2000s street fashion"],
   "old money":["classic tailored outfit clothing","quiet luxury fashion outfit","knit polo tailored trousers"],
   "skater":["skater fashion outfit clothing","skateboarding streetwear outfit","baggy jeans graphic tee outfit"],
-  "techwear":["techwear outfit clothing","utility jacket cargo pants outfit","technical streetwear fashion"],
+  "techwear":["techwear streetwear outfit","utility fashion clothing","functional utility wear","technical jacket cargo pants"],
   "balletcore":["balletcore fashion outfit clothing","wrap cardigan skirt outfit","ballet inspired street fashion"],
   "indie sleaze":["indie sleaze fashion outfit clothing","leather jacket denim outfit","indie rock street style"],
   "vintage denim":["vintage denim outfit clothing","denim jacket jeans fashion","vintage jeans street style"],
@@ -90,7 +90,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "punk":["punk fashion outfit clothing","punk street style outfit","checked overshirt alternative fashion"]
  }
  queries=style_terms.get(style,[f"{style} fashion outfit clothing"])[:2]
- queries += [f"{style} {top_name} {bottom_name} outfit clothing"]
+ # If an aesthetic term is too niche for the index, search the exact garments
+ # separately rather than failing the entire 12-round video.
+ queries += [f"{top_name} outfit fashion",f"{bottom_name} outfit fashion"]
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render",re.I)
  outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear",re.I)
