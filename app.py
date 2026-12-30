@@ -226,7 +226,7 @@ def dispatch_fashion(chat_id):
 
 def start_fashion_request(chat_id):
     user_states.pop(chat_id, None)
-    send_message(chat_id, "💗 JARVIS is preparing a TEST render of the 38-second, 12-round This-or-That Short. It will not publish to YouTube.")
+    send_message(chat_id, "💗 JARVIS is preparing a TEST render of the 39-second This-or-That Short: up to 6 pairs (12 unique outfit photos). If fewer photos are available, it will use the complete pairs it found and still keep the video at 39 seconds. It will not publish to YouTube.")
     try:
         dispatch_fashion(chat_id)
         send_message(chat_id, "📨 Fashion request accepted by GitHub. I’m waiting for a runner to start; I’ll send a separate confirmation when generation actually begins.")
