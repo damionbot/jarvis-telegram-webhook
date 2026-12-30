@@ -61,39 +61,55 @@ def sparkles(im,seed,n):
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
  from io import BytesIO
- # Start with the exact aesthetic, then broaden the wording while keeping the
- # style and garment terms. Commons search is literal-ish, so one query is brittle.
+ # Use Commons' list=search endpoint, then fetch image metadata in one batch.
+ # generator=search returned empty page collections on some valid queries.
  queries=[
-  f'{style} fashion outfit {top_name} {bottom_name}',
-  f'{style} outfit fashion',
-  f'{style} clothing street style full body',
-  f'{top_name} {bottom_name} fashion outfit full length',
+  f'"{style}" outfit',
+  f'{style} fashion outfit',
+  f'{top_name} {bottom_name}',
+  f'{top_name} fashion',
+  f'{bottom_name} fashion',
  ]
  candidates_by_title={}
- headers={"User-Agent":"JARVISFashion/2.1 (fashion short generator; contact: jarvis)"}
+ headers={"User-Agent":"JARVISFashion/2.2 (https://github.com/damionbot/jarvis-telegram-webhook)"}
  for query in queries:
   params=urllib.parse.urlencode({
-   "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
-   "gsrlimit":50,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata",
-   "iiurlwidth":1600,"format":"json"
+   "action":"query","list":"search","srsearch":query,"srnamespace":6,
+   "srlimit":50,"format":"json"
   })
   req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
   try:
-   payload=json.loads(urllib.request.urlopen(req,timeout=25).read())
-   pages=(payload.get("query") or {}).get("pages") or {}
-   for page in pages.values():
-    candidates_by_title.setdefault(page.get("title",""),page)
+   with urllib.request.urlopen(req,timeout=25) as response:
+    payload=json.loads(response.read())
+   hits=(payload.get("query") or {}).get("search") or []
+   titles=[hit.get("title","") for hit in hits if hit.get("title","")]
+   for offset in range(0,len(titles),40):
+    batch=titles[offset:offset+40]
+    if not batch: continue
+    detail=urllib.parse.urlencode({
+     "action":"query","titles":"|".join(batch),"prop":"imageinfo",
+     "iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"
+    })
+    detail_req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+detail,headers=headers)
+    with urllib.request.urlopen(detail_req,timeout=25) as response:
+     detail_payload=json.loads(response.read())
+    for page in (detail_payload.get("query") or {}).get("pages",{}).values():
+     candidates_by_title.setdefault(page.get("title",""),page)
   except Exception as e:
-   log("[fashion] Commons query failed:",query,str(e)[:120])
- candidates=sorted(candidates_by_title.values(),key=lambda p:p.get("index",9999))
+   log("[fashion] Commons search failed:",query,type(e).__name__,str(e)[:120])
+ candidates=list(candidates_by_title.values())
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement",re.I)
  checked=0
  for page in candidates:
   info=(page.get("imageinfo") or [{}])[0]
   meta=info.get("extmetadata") or {}
   license_name=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
-  # Only reuse licenses that allow redistribution and modification.
-  if not (license_name.startswith("CC BY ") or license_name in ("CC0","Public domain")):
+  normalized=license_name.lower()
+  # Permit attribution and share-alike licences, CC0, and public domain.
+  # Explicitly reject non-commercial and no-derivatives variants.
+  reusable=(normalized.startswith("cc by ") or normalized.startswith("cc by-sa") or
+            normalized in ("cc0","public domain"))
+  if not reusable or "nc" in normalized.split() or "nd" in normalized.split():
    continue
   title=page.get("title","")
   description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
@@ -109,7 +125,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   checked+=1
   try:
    download=urllib.request.Request(image_url,headers=headers)
-   raw=urllib.request.urlopen(download,timeout=30).read()
+   with urllib.request.urlopen(download,timeout=30) as response:
+    raw=response.read()
    photo=Image.open(BytesIO(raw)).convert("RGB")
    if photo.width<560 or photo.height<380: continue
    sample=photo.resize((96,96)).convert("L")
@@ -120,7 +137,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    log(f"[fashion] accepted Commons photo for {style}: {title} ({photo.width}x{photo.height}, {license_name})")
    return photo
   except Exception as e:
-   log("[fashion] rejected Commons image:",title,str(e)[:100])
+   log("[fashion] rejected Commons image:",title,type(e).__name__,str(e)[:100])
  log(f"[fashion] no suitable licensed photo for {style}; search_results={len(candidates)}; downloadable_candidates={checked}")
  return None
 
