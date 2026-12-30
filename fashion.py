@@ -122,7 +122,7 @@ def fit_label(text, max_width, start_size=22):
  label=str(text).strip().title()
  size=start_size
  measure=ImageDraw.Draw(Image.new("RGB",(1,1)))
- while size>12 and measure.textbbox((0,0),label,font=font(size,True))[2] > max_width: size-=1
+ while size>8 and measure.textbbox((0,0),label,font=font(size,True))[2] > max_width: size-=1
  return label,font(size,True)
 def choice_label_bounds(text, position):
  label,ft=fit_label(text,390,22)
