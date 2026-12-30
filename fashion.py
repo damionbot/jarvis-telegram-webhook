@@ -356,6 +356,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  loc_seen=0
  for query in loc_queries:
   params=urllib.parse.urlencode({"q":query,"fo":"json","c":100,"at":"results"})
+  if LOC_RATE_LIMITED and query not in LOC_SEARCH_CACHE:
+   log("[fashion] Library of Congress is rate-limited; using cached results only.")
+   break
   try:
    if query in LOC_SEARCH_CACHE:
     payload=LOC_SEARCH_CACHE[query]
