@@ -63,13 +63,33 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  from io import BytesIO
  # Use Commons' list=search endpoint, then fetch image metadata in one batch.
  # generator=search returned empty page collections on some valid queries.
- queries=[
-  f'"{style}" outfit',
-  f'{style} fashion outfit',
-  f'{top_name} {bottom_name}',
-  f'{top_name} fashion',
-  f'{bottom_name} fashion',
- ]
+ style_terms={
+  "soft academia":["cardigan fashion","pleated skirt outfit","preppy school fashion"],
+  "dark academia":["tweed blazer fashion","brown academic outfit","tailored vintage fashion"],
+  "sporty pastel":["pastel sportswear","athleisure outfit","hoodie joggers fashion"],
+  "streetwear":["streetwear outfit","oversized hoodie fashion","cargo pants outfit"],
+  "coquette":["ribbon fashion outfit","bow blouse outfit","lace pink dress","feminine pastel fashion"],
+  "grunge":["grunge fashion outfit","plaid flannel outfit","distressed denim fashion"],
+  "summer clean":["linen summer outfit","shirt shorts fashion","minimal summer clothing"],
+  "preppy":["preppy fashion outfit","polo shirt outfit","college style clothing"],
+  "cozy layers":["knit sweater outfit","cardigan jeans fashion","layered winter outfit"],
+  "minimalist chic":["minimalist outfit fashion","neutral clothing outfit","monochrome fashion"],
+  "cottagecore":["floral prairie dress","cottagecore outfit","embroidered blouse skirt"],
+  "goth":["goth fashion outfit","black gothic clothing","gothic street style"],
+  "emo":["emo fashion outfit","scene fashion clothing","alternative street style"],
+  "y2k":["2000s fashion outfit","y2k clothing","baby tee cargo pants"],
+  "old money":["classic tailored fashion","quiet luxury outfit","knit polo trousers"],
+  "skater":["skate fashion outfit","skateboarding streetwear","baggy jeans outfit"],
+  "techwear":["techwear outfit","utility jacket fashion","technical streetwear"],
+  "balletcore":["balletcore outfit","wrap cardigan tulle skirt","ballet inspired fashion"],
+  "indie sleaze":["indie fashion outfit","leather jacket street style","vintage rock fashion"],
+  "vintage denim":["vintage denim outfit","denim jacket fashion","jeans street style"],
+  "casual chic":["casual chic outfit","tailored trousers fashion","smart casual clothing"],
+  "varsity":["varsity jacket outfit","letterman jacket fashion","college streetwear"],
+  "boho":["bohemian fashion outfit","embroidered blouse outfit","boho maxi skirt"],
+  "punk":["punk fashion outfit","punk street style","leather jacket fashion"],
+ }
+ queries=[f'"{style}" outfit',*style_terms.get(style,[]),f'{top_name} {bottom_name}',f'{top_name} fashion',f'{bottom_name} fashion']
  candidates_by_title={}
  headers={"User-Agent":"JARVISFashion/2.2 (https://github.com/damionbot/jarvis-telegram-webhook)"}
  for query in queries:
@@ -98,7 +118,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   except Exception as e:
    log("[fashion] Commons search failed:",query,type(e).__name__,str(e)[:120])
  candidates=list(candidates_by_title.values())
- blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement",re.I)
+ blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival",re.I)
  checked=0
  for page in candidates:
   info=(page.get("imageinfo") or [{}])[0]
@@ -109,7 +129,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   # Explicitly reject non-commercial and no-derivatives variants.
   reusable=(normalized.startswith("cc by ") or normalized.startswith("cc by-sa") or
             normalized in ("cc0","public domain"))
-  if not reusable or "nc" in normalized.split() or "nd" in normalized.split():
+  if not reusable or re.search(r"\\bNC\\b|\\bND\\b",license_name,re.I):
    continue
   title=page.get("title","")
   description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
