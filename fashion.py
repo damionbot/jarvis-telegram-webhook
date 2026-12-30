@@ -393,7 +393,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   except Exception as e:
    log("[fashion] Library of Congress fallback unavailable:",query,type(e).__name__,str(e)[:100])
    if isinstance(e,urllib.error.HTTPError) and e.code==429:
-    log("[fashion] Library of Congress rate limit reached; skipping this provider for this style.")
+    LOC_RATE_LIMITED=True
+    log("[fashion] Library of Congress retry budget exhausted; pausing new requests for this render.")
     break
  log(f"[fashion] Library of Congress candidates={loc_seen}; no acceptable image for {style}")
  return None
