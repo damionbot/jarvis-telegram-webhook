@@ -35,7 +35,13 @@ STYLES=[
 ("techwear","utility jacket","tapered cargo pants"),("balletcore","wrap cardigan","soft skirt"),
 ("indie sleaze","leather jacket","dark denim"),("vintage denim","denim jacket","straight jeans"),
 ("casual chic","structured shirt","tailored pants"),("varsity","letterman jacket","relaxed jeans"),
-("boho","embroidered blouse","wide-leg trousers"),("punk","checked overshirt","ripped black jeans")]
+("boho","embroidered blouse","wide-leg trousers"),("punk","checked overshirt","ripped black jeans"),
+("classic casual","crewneck sweater","straight jeans"),("denim casual","denim jacket","straight jeans"),
+("athleisure","zip-up jacket","joggers"),("monochrome","black fitted top","wide-leg trousers"),
+("retro casual","graphic tee","high-waist jeans"),("soft girl","pastel cardigan","pleated skirt"),
+("urban casual","oversized hoodie","cargo pants"),("smart casual","button-up shirt","tailored trousers"),
+("summer streetwear","graphic tee","cargo shorts"),("layered streetwear","oversized jacket","baggy jeans"),
+("romantic casual","floral blouse","midi skirt"),("classic preppy","knit vest","pleated trousers")]
 COLORS=["#f2c6d5","#b8cde5","#d7c8ed","#e6d7bf","#b8d9cd","#d7aeb7","#c4c4d8","#f0d8a9","#8ea8c8","#d4b8a5"]
 
 def log(*a): print(*a,flush=True)
@@ -87,7 +93,19 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "casual chic":["casual chic outfit clothing","smart casual tailored fashion","structured shirt trousers outfit"],
   "varsity":["varsity jacket outfit clothing","letterman jacket jeans fashion","college streetwear outfit"],
   "boho":["bohemian fashion outfit clothing","embroidered blouse boho outfit","boho flowing skirt fashion"],
-  "punk":["punk fashion outfit clothing","punk street style outfit","checked overshirt alternative fashion"]
+  "punk":["punk fashion outfit clothing","punk street style outfit","checked overshirt alternative fashion"],
+  "classic casual":["classic casual outfit","crewneck sweater jeans outfit","everyday fashion clothing"],
+  "denim casual":["denim jacket jeans outfit","denim street style clothing","casual denim fashion"],
+  "athleisure":["athleisure outfit clothing","zip jacket joggers fashion","sportswear casual outfit"],
+  "monochrome":["monochrome outfit fashion","black neutral clothing outfit","minimal black street style"],
+  "retro casual":["retro graphic tee jeans outfit","vintage casual clothing","retro street fashion"],
+  "soft girl":["soft girl pastel outfit","pastel cardigan skirt fashion","cute pastel clothing outfit"],
+  "urban casual":["urban casual streetwear outfit","oversized hoodie cargo pants","everyday street style"],
+  "smart casual":["smart casual outfit clothing","button-up shirt trousers fashion","tailored casual wear"],
+  "summer streetwear":["summer streetwear outfit","graphic tee cargo shorts","warm weather urban fashion"],
+  "layered streetwear":["layered streetwear outfit","oversized jacket baggy jeans","urban layered clothing"],
+  "romantic casual":["romantic floral blouse outfit","midi skirt fashion clothing","soft feminine casual style"],
+  "classic preppy":["classic preppy outfit","knit vest pleated trousers","college casual fashion"]
  }
  queries=style_terms.get(style,[f"{style} fashion outfit clothing"])[:2]
  # If an aesthetic term is too niche for the index, search the exact garments
@@ -298,14 +316,21 @@ def upload(video,age,styles):
 def main():
  seed=int(time.time()) ^ random.SystemRandom().randint(1,2**30); rng=random.Random(seed); age=rng.choice(AGES)
  USED_PHOTOS.clear(); PHOTO_CREDITS.clear()
- styles=rng.sample(STYLES,ROUND_COUNT*2); pairs=[]
- log(f"[fashion] age={age}; building {ROUND_COUNT} quick rounds from unique, style-searched Commons photos")
- for i in range(ROUND_COUNT):
-  s1,t1,b1=styles[i*2]; s2,t2,b2=styles[i*2+1]; pal=PALETTES[rng.randrange(len(PALETTES))]
-  c=rng.sample(COLORS,4)
-  top=card(seed+i,s1,t1,b1,c[0],c[1],pal,"top")
-  bottom=card(seed+i+1,s2,t2,b2,c[2],c[3],pal,"bottom")
-  pairs.append((top,bottom))
+ styles_to_try=rng.sample(STYLES,len(STYLES)); selected=[]
+ log(f"[fashion] age={age}; finding {ROUND_COUNT*2} unique real outfit photos from {len(styles_to_try)} style choices")
+ for index,(style,top_name,bottom_name) in enumerate(styles_to_try):
+  pal=PALETTES[rng.randrange(len(PALETTES))]; colors=rng.sample(COLORS,2)
+  try:
+   outfit_card=card(seed+index,style,top_name,bottom_name,colors[0],colors[1],pal,"top")
+   selected.append((style,outfit_card))
+   log(f"[fashion] selected style {len(selected)}/{ROUND_COUNT*2}: {style}")
+  except RuntimeError as e:
+   log(f"[fashion] skipping unavailable style {style} and trying another: {str(e)[:140]}")
+  if len(selected)>=ROUND_COUNT*2: break
+ if len(selected)<ROUND_COUNT*2:
+  raise RuntimeError(f"Only {len(selected)} of {ROUND_COUNT*2} unique real outfit photos were found across {len(styles_to_try)} style choices.")
+ styles=[item[0] for item in selected]
+ pairs=[(selected[i][1],selected[i+1][1]) for i in range(0,ROUND_COUNT*2,2)]
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
  duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; unique_photos={len(USED_PHOTOS)}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
