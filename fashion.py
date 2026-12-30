@@ -65,8 +65,10 @@ def intro(age,seed):
  d.rounded_rectangle((32,345,544,660),38,fill=(255,255,255,88),outline=(255,255,255,190),width=3)
  d.text((288,420),"OUTFITS FOR",font=font(31,True),fill="white",anchor="mm",stroke_width=2,stroke_fill="#c58eb5")
  d.text((288,493),f"{age} YEAR OLDS",font=font(40,True),fill="white",anchor="mm",stroke_width=3,stroke_fill="#c58eb5")
- d.text((288,562),"✦  FASHION  ✦",font=font(26,True),fill="#fff9fd",anchor="mm")
- d.text((288,615),"THIS OR THAT?",font=font(24,True),fill="white",anchor="mm",stroke_width=1,stroke_fill="#bd8bac")
+ # Simple dress icon, drawn locally so no emoji font or external asset is required.
+ d.polygon([(262,540),(278,532),(288,545),(298,532),(314,540),(307,575),(298,600),(278,600),(269,575)],fill=(255,255,255,235),outline=(194,126,169,255))
+ d.line((278,532,288,545,298,532),fill=(194,126,169,255),width=2)
+ d.text((288,625),"THIS OR THAT?",font=font(24,True),fill="white",anchor="mm",stroke_width=1,stroke_fill="#bd8bac")
  return im.convert("RGB")
 def comparison(top,bottom,seed,n):
  a,b=PALETTES[seed%len(PALETTES)]; im=bg((W,H),a,b); sparkles(im,seed+n,52)
@@ -75,7 +77,8 @@ def comparison(top,bottom,seed,n):
  d=ImageDraw.Draw(im,"RGBA")
  d.rounded_rectangle((0,476,W,548),8,fill=(245,143,190,242),outline=(255,255,255,230),width=2)
  d.text((288,512),"OR",font=font(42,True),fill="white",anchor="mm",stroke_width=2,stroke_fill="#c46d9c")
- d.text((W-11,512),BRAND,font=font(10,True),fill=(255,255,255,230),anchor="mm")
+ stamp=Image.new("RGBA",(170,24),(0,0,0,0)); sd=ImageDraw.Draw(stamp); sd.text((85,12),BRAND,font=font(10,True),fill=(255,255,255,235),anchor="mm")
+ stamp=stamp.rotate(90,expand=True); im.alpha_composite(stamp,(W-stamp.width-5,(H-stamp.height)//2))
  return im.convert("RGB")
 def notify(msg):
  log("[Telegram]",msg)
