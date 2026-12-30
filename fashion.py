@@ -303,7 +303,9 @@ def upload(video,age,styles):
  creds.refresh(Request()); yt=build("youtube","v3",credentials=creds,cache_discovery=False)
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
  desc="Photo credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n"
- desc += build_description(styles[0][0],styles[1][0],category_noun="outfits")
+ style_a=styles[0] if isinstance(styles[0],str) else styles[0][0]
+ style_b=styles[1] if isinstance(styles[1],str) else styles[1][0]
+ desc += build_description(style_a,style_b,category_noun="outfits")
  desc += " #shorts #thisorthat #outfitideas #fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
  body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids": False}}
