@@ -34,7 +34,7 @@ def normalize_commons_license(value):
  return lic
 FALLBACK_LAYERS=(
  "Openverse: aesthetic-specific",
- "Openverse: garment combination",
+ "Openverse: broad street-style photography",
  "Commons: aesthetic-specific",
  "Commons: garment combination",
  "Commons: top-and-bottom combination",
@@ -170,8 +170,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "people wearing everyday clothes full body photograph",
  ]))[:3]
  log("[fashion] 10-layer fallback ladder: "+" -> ".join(FALLBACK_LAYERS))
- # Two bounded Openverse queries per style: first the aesthetic, then the
- # named garments. Requests are paced globally to respect anonymous limits.
+ # Two bounded Openverse queries per style: first the aesthetic, then a broad
+ # street-style pool cached and reused to supply distinct options.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render|motorcycle|motorbike|vehicle|car show|sports match|football|basketball|wrestling",re.I)
  outfit_cues=re.compile(r"outfit|clothing|clothes|wearing|wear|attire|wardrobe|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear|look",re.I)
