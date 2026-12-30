@@ -54,6 +54,7 @@ OPENVERSE_SEARCH_CACHE={}
 OPENVERSE_PAGE_SIZE=20  # Anonymous Openverse API requests are limited to 20 results per page.
 COMMONS_SEARCH_CACHE={}
 LOC_SEARCH_CACHE={}
+LOC_RATE_LIMITED=False
 COMMONS_DETAIL_CACHE={}
 COMMONS_RATE_LIMITED=False
 AGES=["12","13","14","15","16","17","18+"]
@@ -126,7 +127,7 @@ def sparkles(im,seed,n):
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
- global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED, COMMONS_RATE_LIMITED, COMMONS_LAST_REQUEST, LOC_LAST_REQUEST
+ global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED, COMMONS_RATE_LIMITED, COMMONS_LAST_REQUEST, LOC_LAST_REQUEST, LOC_RATE_LIMITED
  from io import BytesIO
  style_terms={
   "soft academia":["cardigan outfit","pleated skirt fashion","academic preppy clothing"],
