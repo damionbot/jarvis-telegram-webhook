@@ -220,7 +220,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
  openverse_queries=list(dict.fromkeys([openverse_query, broad_fallback_queries[0]]))
- for query in ([] if OPENVERSE_DISABLED else openverse_queries):
+ for query in openverse_queries:
+  if OPENVERSE_DISABLED and query not in OPENVERSE_SEARCH_CACHE:
+   continue
   try:
    if query in OPENVERSE_SEARCH_CACHE:
     payload=OPENVERSE_SEARCH_CACHE[query]
