@@ -68,7 +68,7 @@ def sparkles(im,seed,n):
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
- global OPENVERSE_LAST_REQUEST
+ global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED
  from io import BytesIO
  style_terms={
   "soft academia":["cardigan outfit","pleated skirt fashion","academic preppy clothing"],
