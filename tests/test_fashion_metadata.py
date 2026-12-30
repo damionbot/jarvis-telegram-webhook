@@ -45,6 +45,13 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertAlmostEqual(fashion.DURATION, 39.0, places=2)
         self.assertAlmostEqual(fashion.ROUND_SECONDS, 3.85, places=2)
 
+    def test_photo_fallback_ladder_has_ten_layers_and_three_sources(self):
+        self.assertEqual(len(fashion.FALLBACK_LAYERS), 10)
+        self.assertTrue(any("Openverse" in layer for layer in fashion.FALLBACK_LAYERS))
+        self.assertTrue(any("Commons" in layer for layer in fashion.FALLBACK_LAYERS))
+        self.assertTrue(any("Library of Congress" in layer for layer in fashion.FALLBACK_LAYERS))
+        self.assertFalse(any("Commonkite" in layer for layer in fashion.FALLBACK_LAYERS))
+
     def test_render_rejects_wrong_round_count_before_encoding(self):
         with self.assertRaisesRegex(ValueError, "Expected 10 comparison rounds"):
             fashion.render(123, "18+", [])
