@@ -102,15 +102,14 @@ def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
  if photo is None:
   raise RuntimeError("Could not find enough openly licensed real outfit photographs on Wikimedia Commons. No drawn fallback will be used.")
  # Fit the full photograph so shoes and accessories remain visible.
- photo.thumbnail((510,350),Image.Resampling.LANCZOS)
+ photo.thumbnail((510,300),Image.Resampling.LANCZOS)
  im=bg((540,405),*palette)
  d=ImageDraw.Draw(im,"RGBA")
  d.rounded_rectangle((7,7,533,398),24,fill=(255,255,255,185),outline=(255,255,255,240),width=3)
- x=(540-photo.width)//2; y=43+(350-photo.height)//2
+ x=(540-photo.width)//2; y=53+(300-photo.height)//2
  im.alpha_composite(photo.convert("RGBA"),(x,y))
  d=ImageDraw.Draw(im,"RGBA")
- d.rounded_rectangle((18,15,300,48),15,fill=(255,255,255,220),outline=(255,255,255,240),width=1)
- draw_choice_label(d,style,15 if label_position=="top" else 350)
+ draw_choice_label(d,style,15 if label_position=="top" else 365)
  return im
 def intro(age,seed):
  a,b=PALETTES[seed%len(PALETTES)]; im=bg((W,H),a,b); sparkles(im,seed,120); d=ImageDraw.Draw(im,"RGBA")
@@ -166,8 +165,8 @@ def upload(video,age,styles):
  creds=Credentials(None,refresh_token=YT_REFRESH,token_uri="https://oauth2.googleapis.com/token",client_id=YT_ID,client_secret=YT_SECRET,scopes=["https://www.googleapis.com/auth/youtube.upload"])
  creds.refresh(Request()); yt=build("youtube","v3",credentials=creds,cache_discovery=False)
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
- desc=build_description(styles[0],styles[1],category_noun="outfits")
- desc += "\\n\\nPhoto credits / licenses:\\n"+ "\\n".join(PHOTO_CREDITS)+"\\n\\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
+ desc=build_description(styles[0][0],styles[1][0],category_noun="outfits")
+ desc += "\n\nPhoto credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
  body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids": False}}
  req=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=True)
