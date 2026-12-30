@@ -126,7 +126,7 @@ def sparkles(im,seed,n):
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
- global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED, COMMONS_RATE_LIMITED
+ global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED, COMMONS_RATE_LIMITED, COMMONS_LAST_REQUEST, LOC_LAST_REQUEST
  from io import BytesIO
  style_terms={
   "soft academia":["cardigan outfit","pleated skirt fashion","academic preppy clothing"],
@@ -305,9 +305,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    else:
     req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
     wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
-     if wait: time.sleep(wait)
-     COMMONS_LAST_REQUEST=time.monotonic()
-     payload=json.loads(read_url_with_retry(req,timeout=35,attempts=4))
+    if wait: time.sleep(wait)
+    COMMONS_LAST_REQUEST=time.monotonic()
+    payload=json.loads(read_url_with_retry(req,timeout=35,attempts=4))
     COMMONS_SEARCH_CACHE[query]=payload
    titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
    for offset in range(0,len(titles),35):
@@ -361,9 +361,9 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    else:
     req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
     wait=max(0.0,3.0-(time.monotonic()-LOC_LAST_REQUEST))
-     if wait: time.sleep(wait)
-     LOC_LAST_REQUEST=time.monotonic()
-     payload=json.loads(read_url_with_retry(req,timeout=40,attempts=4))
+    if wait: time.sleep(wait)
+    LOC_LAST_REQUEST=time.monotonic()
+    payload=json.loads(read_url_with_retry(req,timeout=40,attempts=4))
     LOC_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    loc_seen+=len(results)
