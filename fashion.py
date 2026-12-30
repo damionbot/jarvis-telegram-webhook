@@ -21,11 +21,11 @@ CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMEN
 def normalize_commons_license(value):
  lic=html.unescape(str(value or "")).lower().strip()
  # Reject non-commercial variants before the broader CC BY match.
- if re.search(r"\\bby-nc(?:-sa)?\\b|non.?commercial",lic):
+ if re.search(r"\bby-nc(?:-sa)?\b|non.?commercial",lic):
   return "noncommercial"
  if "by-sa" in lic or "attribution-sharealike" in lic:
   return "by-sa"
- if re.search(r"\\bcc by(?:\\s|$)",lic):
+ if re.search(r"\bcc by(?:\s|$)",lic):
   return "by"
  if "cc0" in lic:
   return "cc0"
