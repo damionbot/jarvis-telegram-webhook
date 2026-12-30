@@ -72,6 +72,10 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertEqual(fashion.normalize_commons_license("Public Domain Mark"), "pdm")
         self.assertEqual(fashion.normalize_commons_license("CC BY-NC 4.0"), "noncommercial")
         self.assertEqual(fashion.normalize_commons_license("CC BY-NC-SA 4.0"), "noncommercial")
+        self.assertEqual(fashion.normalize_commons_license("CC-BY-4.0"), "by")
+        self.assertEqual(fashion.normalize_commons_license("CC-BY-SA-4.0"), "by-sa")
+        self.assertEqual(fashion.normalize_commons_license("Attribution 4.0 International"), "by")
+        self.assertEqual(fashion.normalize_commons_license("CC-BY-ND-4.0"), "no-derivatives")
 
     def test_render_rejects_more_than_six_pairs_before_encoding(self):
         too_many_pairs = [(None, None)] * (fashion.ROUND_COUNT + 1)
