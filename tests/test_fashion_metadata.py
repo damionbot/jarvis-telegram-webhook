@@ -38,12 +38,22 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertIn("#softacademia #goth #aesthetic #choose #cute #challenge", result)
         self.assertNotIn("\n#", result)
 
-    def test_short_has_ten_rounds_and_20_photo_options(self):
-        self.assertEqual(fashion.ROUND_COUNT, 10)
-        # The style catalogue may contain more than the 24 picks used in one Short.
+    def test_short_has_six_pairs_and_up_to_12_photo_options(self):
+        self.assertEqual(fashion.ROUND_COUNT, 6)
         self.assertGreaterEqual(len(fashion.STYLES), 24)
         self.assertAlmostEqual(fashion.DURATION, 39.0, places=2)
-        self.assertAlmostEqual(fashion.ROUND_SECONDS, 3.85, places=2)
+        self.assertAlmostEqual(fashion.ROUND_SECONDS, 6.3166667, places=2)
+        self.assertAlmostEqual(fashion.round_duration(3), 12.4833333, places=2)
+
+    def test_partial_pairs_keep_the_same_total_duration(self):
+        for pair_count in range(1, fashion.ROUND_COUNT + 1):
+            seconds = fashion.round_duration(pair_count)
+            rendered_duration = (
+                fashion.INTRO_SECONDS
+                + pair_count * seconds
+                - pair_count * fashion.TRANSITION_SECONDS
+            )
+            self.assertAlmostEqual(rendered_duration, 39.0, places=6)
 
     def test_photo_fallback_ladder_has_ten_layers_and_three_sources(self):
         self.assertEqual(len(fashion.FALLBACK_LAYERS), 10)
@@ -63,8 +73,13 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertEqual(fashion.normalize_commons_license("CC BY-NC 4.0"), "noncommercial")
         self.assertEqual(fashion.normalize_commons_license("CC BY-NC-SA 4.0"), "noncommercial")
 
-    def test_render_rejects_wrong_round_count_before_encoding(self):
-        with self.assertRaisesRegex(ValueError, "Expected 10 comparison rounds"):
+    def test_render_rejects_more_than_six_pairs_before_encoding(self):
+        too_many_pairs = [(None, None)] * (fashion.ROUND_COUNT + 1)
+        with self.assertRaisesRegex(ValueError, "between 1 and 6 pairs"):
+            fashion.render(123, "18+", too_many_pairs)
+
+    def test_render_rejects_zero_pairs_before_encoding(self):
+        with self.assertRaisesRegex(ValueError, "between 1 and 6 pairs"):
             fashion.render(123, "18+", [])
 
 
