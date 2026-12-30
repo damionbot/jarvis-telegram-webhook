@@ -224,7 +224,7 @@ def dispatch_fashion(chat_id):
 
 def start_fashion_request(chat_id):
     user_states.pop(chat_id, None)
-    send_message(chat_id, "💗 JARVIS is creating a 39-second This-or-That fashion Short with a randomly selected age category...")
+    send_message(chat_id, "💗 JARVIS is creating a 38-second This-or-That fashion Short with a randomly selected age category...")
     try:
         dispatch_fashion(chat_id)
         send_message(chat_id, "📨 Fashion request accepted by GitHub. I’m waiting for a runner to start; I’ll send a separate confirmation when generation actually begins.")
