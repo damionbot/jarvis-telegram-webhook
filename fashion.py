@@ -4,7 +4,11 @@ import json, os, pathlib, random, subprocess, time, urllib.parse, urllib.request
 from PIL import Image, ImageDraw, ImageFont
 
 W,H,FPS=576,1024,24
-DURATION=39.1
+INTRO_SECONDS=2.0
+ROUND_SECONDS=3.15
+TRANSITION_SECONDS=0.15
+ROUND_COUNT=12
+DURATION=INTRO_SECONDS+ROUND_COUNT*ROUND_SECONDS-(ROUND_COUNT*TRANSITION_SECONDS)
 WORK=pathlib.Path("fashion_work"); OUT=pathlib.Path("out")
 TG=os.getenv("TELEGRAM_BOT_TOKEN","").strip(); CHAT=os.getenv("TELEGRAM_CHAT_ID","").strip()
 YT_ID=os.getenv("YOUTUBE_CLIENT_ID","").strip(); YT_SECRET=os.getenv("YOUTUBE_CLIENT_SECRET","").strip(); YT_REFRESH=os.getenv("YOUTUBE_REFRESH_TOKEN","").strip()
@@ -19,10 +23,18 @@ PHOTO_CREDITS=[]
 AGES=["12","13","14","15","16","17","18+"]
 PALETTES=[("#f5c7d9","#d9c9f7"),("#c9dff4","#eac8e8"),("#f4d4bd","#d7d8f5"),("#cce9df","#f0d2e5"),("#e8d5f5","#c9e5f1")]
 STYLES=[
-("soft academia","knit cardigan","pleated skirt"),("sporty pastel","zip hoodie","wide joggers"),
-("coquette casual","pink blouse","denim midi skirt"),("streetwear","oversized sweatshirt","cargo trousers"),
+("soft academia","knit cardigan","pleated skirt"),("dark academia","tailored blazer","wide-leg trousers"),
+("sporty pastel","zip hoodie","wide joggers"),("streetwear","oversized sweatshirt","cargo trousers"),
+("coquette","ribbon blouse","pleated skirt"),("grunge","layered flannel","distressed denim"),
 ("summer clean","linen shirt","tailored shorts"),("preppy","striped polo","straight trousers"),
-("cozy layers","soft sweater","straight jeans"),("minimal chic","neutral blouse","wide-leg pants")]
+("cozy layers","soft sweater","straight jeans"),("minimalist chic","neutral top","wide-leg pants"),
+("cottagecore","floral blouse","flowing skirt"),("goth","black layered top","dark long skirt"),
+("emo","graphic band tee","black skinny jeans"),("y2k","fitted baby tee","low-rise cargo pants"),
+("old money","knit polo","tailored trousers"),("skater","loose graphic tee","baggy jeans"),
+("techwear","utility jacket","tapered cargo pants"),("balletcore","wrap cardigan","soft skirt"),
+("indie sleaze","leather jacket","dark denim"),("vintage denim","denim jacket","straight jeans"),
+("casual chic","structured shirt","tailored pants"),("varsity","letterman jacket","relaxed jeans"),
+("boho","embroidered blouse","wide-leg trousers"),("punk","checked overshirt","ripped black jeans")]
 COLORS=["#f2c6d5","#b8cde5","#d7c8ed","#e6d7bf","#b8d9cd","#d7aeb7","#c4c4d8","#f0d8a9","#8ea8c8","#d4b8a5"]
 
 def log(*a): print(*a,flush=True)
@@ -45,47 +57,57 @@ def sparkles(im,seed,n):
   x,y=r.randrange(W),r.randrange(H); z=r.choice([1,1,2,3])
   d.ellipse((x-z,y-z,x+z,y+z),fill=(255,255,255,r.randrange(100,230)))
   if z>1: d.line((x-5,y,x+5,y),fill=(255,255,255,130)); d.line((x,y-5,x,y+5),fill=(255,255,255,130))
-# Small, manually curated pool: remove accessory-only and shoe-only results.
-# Keep photos that visibly contain clothing as the main subject.
-PHOTO_CATALOG=[
- (3927390,"Castorly Stock","https://www.pexels.com/photo/flat-lay-of-casual-fashion-items-3927390/"),
- (8187058,"Karen Laårk Boshoff","https://www.pexels.com/photo/elements-of-an-outfit-8187058/"),
- (34976479,"Thang Nguyen","https://www.pexels.com/photo/stylish-fall-outfit-flat-lay-with-boots-34976479/"),
- (18533674,"Tien Nguyen","https://www.pexels.com/photo/clothes-on-yellow-background-18533674/"),
- (13258257,"La Photography","https://www.pexels.com/photo/clothes-on-white-background-13258257/"),
- (1670770,"Mnz","https://www.pexels.com/photo/pair-of-white-shoes-beside-pants-shirt-and-watch-1670770/"),
- (3944693,"Castorly Stock","https://www.pexels.com/photo/blue-and-white-checkered-top-beside-denim-shoes-3944693/"),
- (5405644,"Taryn Elliott","https://www.pexels.com/photo/flat-lay-of-a-womans-clothes-and-accessories-5405644/"),
-]
-random.shuffle(PHOTO_CATALOG)
+# Wikimedia Commons is queried directly: no API key, account, or paid service.
+# Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style):
- # Use only the existing curated catalogue; no API key, sign-up, or new service.
- while PHOTO_CATALOG:
-  photo_id,photographer,page_url=PHOTO_CATALOG.pop()
-  image_url=f"https://images.pexels.com/photos/{photo_id}/pexels-photo-{photo_id}.jpeg?auto=compress&cs=tinysrgb&w=1600"
+ from io import BytesIO
+ query=f'"{style}" fashion outfit full length clothing'
+ params=urllib.parse.urlencode({
+  "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
+  "gsrlimit":30,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata",
+  "iiurlwidth":1600,"format":"json"
+ })
+ req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,
+  headers={"User-Agent":"JARVISFashion/2.0 (fashion short generator)"})
+ try:
+  payload=json.loads(urllib.request.urlopen(req,timeout=25).read())
+ except Exception as e:
+  log("[fashion] Commons search failed for",style,str(e)[:140]); return None
+ pages=(payload.get("query") or {}).get("pages") or {}
+ candidates=sorted(pages.values(),key=lambda p:p.get("index",9999))
+ blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement",re.I)
+ for page in candidates:
+  info=(page.get("imageinfo") or [{}])[0]
+  meta=info.get("extmetadata") or {}
+  license_name=html.unescape((meta.get("LicenseShortName") or {}).get("value",""))
+  if not (license_name.startswith("CC BY") or license_name.startswith("CC0") or "Public domain" in license_name):
+   continue
+  title=page.get("title","")
+  description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
+  if blocked.search(title+" "+description): continue
+  mime=info.get("mime","")
+  width=int(info.get("width") or 0); height=int(info.get("height") or 0)
+  ratio=height/max(1,width)
+  if mime not in ("image/jpeg","image/png","image/webp") or width<700 or height<500 or ratio<0.48 or ratio>2.15:
+   continue
+  image_url=info.get("thumburl") or info.get("url")
+  page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
+  if not image_url or image_url in USED_PHOTOS: continue
   try:
-   from io import BytesIO
-   req=urllib.request.Request(image_url,headers={"User-Agent":"JARVISFashion/1.0"})
-   raw=urllib.request.urlopen(req,timeout=35).read()
+   download=urllib.request.Request(image_url,headers={"User-Agent":"JARVISFashion/2.0"})
+   raw=urllib.request.urlopen(download,timeout=30).read()
    photo=Image.open(BytesIO(raw)).convert("RGB")
-   width,height=photo.size
-   ratio=height/max(1,width)
-   # Quality gate: reject low-resolution, extreme-wide, and tiny/unclear frames.
-   if width<720 or height<500 or ratio<0.62 or ratio>2.2:
-    log("[fashion] rejected low-quality framing:",photo_id,photo.size)
-    continue
-   # Reject nearly blank/flat images that are unlikely to show a useful outfit.
+   if photo.width<650 or photo.height<450: continue
    sample=photo.resize((96,96)).convert("L")
-   extrema=sample.getextrema()
-   if extrema[1]-extrema[0]<28:
-    log("[fashion] rejected low-contrast photo:",photo_id)
-    continue
-   PHOTO_CREDITS.append(f"{photographer} — Pexels photo {photo_id}: {page_url} (Pexels Free License)")
-   USED_PHOTOS.add(str(photo_id))
-   log(f"[fashion] accepted curated outfit photo {photo_id} for {style}; source={width}x{height}")
+   if sample.getextrema()[1]-sample.getextrema()[0]<28: continue
+   author=html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip()
+   USED_PHOTOS.add(image_url)
+   PHOTO_CREDITS.append(f"{author} — {title}: {page_url} ({license_name})")
+   log(f"[fashion] accepted Commons photo for {style}: {title} ({photo.width}x{photo.height}, {license_name})")
    return photo
   except Exception as e:
-   log("[fashion] photo download/quality check failed:",photo_id,str(e)[:140])
+   log("[fashion] rejected Commons image:",title,str(e)[:100])
+ log("[fashion] no suitable licensed photo found for style:",style)
  return None
 
 def option_slug(value):
@@ -117,7 +139,7 @@ def draw_choice_label(draw, text, position):
 def card(seed,style,top_name,bottom_name,c1,c2,palette,label_position="top"):
  photo=real_outfit_photo(seed,style)
  if photo is None:
-  raise RuntimeError("Could not find enough openly licensed real outfit photographs on Wikimedia Commons. No drawn fallback will be used.")
+  raise RuntimeError("No suitable licensed real outfit photo found. No drawn fallback or duplicate will be used.")
  # Fit the full photograph so shoes and accessories remain visible.
  photo.thumbnail((510,330),Image.Resampling.LANCZOS)
  im=bg((540,405),*palette)
@@ -156,22 +178,24 @@ def notify(msg):
   try: urllib.request.urlopen(req,timeout=25).read()
   except Exception as e: log("Telegram notice failed:",str(e)[:200])
 def render(seed,age,pairs):
+ if len(pairs)!=ROUND_COUNT: raise ValueError(f"Expected {ROUND_COUNT} comparison rounds, got {len(pairs)}")
  WORK.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
  scenes=[intro(age,seed)]+[comparison(a,b,seed,i) for i,(a,b) in enumerate(pairs,1)]
- durations=[3.1,9.4,9.4,9.4,9.4]; clips=[]
+ durations=[INTRO_SECONDS]+[ROUND_SECONDS]*ROUND_COUNT; clips=[]
  for i,(im,dur) in enumerate(zip(scenes,durations)):
   png=WORK/f"scene_{i}.png"; mp4=WORK/f"scene_{i}.mp4"; im.save(png)
-  vf=f"scale=576:1024,fps={FPS},format=yuv420p"
+  vf=f"scale=576:1024:force_original_aspect_ratio=decrease,pad=576:1024:(ow-iw)/2:(oh-ih)/2,fps={FPS},format=yuv420p"
   run(["ffmpeg","-y","-hide_banner","-loglevel","error","-loop","1","-i",str(png),"-t",str(dur),"-vf",vf,"-r",str(FPS),"-an","-c:v","libx264","-preset","veryfast","-crf","22",str(mp4)])
   clips.append(mp4)
  ins=[]; filt=[]
  for p in clips: ins+=["-i",str(p)]
- filt.append("[0:v][1:v]xfade=transition=fade:duration=0.4:offset=2.70[v1]")
- offset=11.70
- for i in range(2,5):
-  filt.append(f"[v{i-1}][{i}:v]xfade=transition=fade:duration=0.4:offset={offset:.2f}[v{i}]"); offset+=9.0
+ offset=INTRO_SECONDS-TRANSITION_SECONDS
+ filt.append(f"[0:v][1:v]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset:.2f}[v1]")
+ for i in range(2,len(clips)):
+  offset+=ROUND_SECONDS-TRANSITION_SECONDS
+  filt.append(f"[v{i-1}][{i}:v]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset:.2f}[v{i}]")
  out=OUT/"jarvis_fashion_this_or_that.mp4"
- run(["ffmpeg","-y","-hide_banner","-loglevel","error",*ins,"-filter_complex",";".join(filt),"-map","[v4]","-t",str(DURATION),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",str(out)])
+ run(["ffmpeg","-y","-hide_banner","-loglevel","error",*ins,"-filter_complex",";".join(filt),"-map",f"[v{len(clips)-1}]","-t",str(DURATION),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",str(out)])
  return out
 def upload(video,age,styles):
  if not (YT_ID and YT_SECRET and YT_REFRESH): raise RuntimeError("Missing YouTube OAuth secrets.")
@@ -195,15 +219,19 @@ def upload(video,age,styles):
  return "https://www.youtube.com/watch?v="+response["id"]
 def main():
  seed=int(time.time()) ^ random.SystemRandom().randint(1,2**30); rng=random.Random(seed); age=rng.choice(AGES)
- styles=rng.sample(STYLES,8); pairs=[]
- for i in range(4):
+ USED_PHOTOS.clear(); PHOTO_CREDITS.clear()
+ styles=rng.sample(STYLES,ROUND_COUNT*2); pairs=[]
+ log(f"[fashion] age={age}; building {ROUND_COUNT} quick rounds from unique, style-searched Commons photos")
+ for i in range(ROUND_COUNT):
   s1,t1,b1=styles[i*2]; s2,t2,b2=styles[i*2+1]; pal=PALETTES[rng.randrange(len(PALETTES))]
   c=rng.sample(COLORS,4)
-  pairs.append((card(seed+i,s1,t1,b1,c[0],c[1],pal,"top"),card(seed+i+1,s2,t2,b2,c[2],c[3],pal,"bottom")))
- log(f"[fashion] age={age}; selecting from curated, quality-filtered outfit photos")
+  top=card(seed+i,s1,t1,b1,c[0],c[1],pal,"top")
+  bottom=card(seed+i+1,s2,t2,b2,c[2],c[3],pal,"bottom")
+  pairs.append((top,bottom))
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
- duration=float(probe["format"]["duration"]); log(f"[fashion] duration={duration:.3f}s; real_photos={len(USED_PHOTOS)}; photo_credits={len(PHOTO_CREDITS)}")
+ duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; unique_photos={len(USED_PHOTOS)}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
+ if len(USED_PHOTOS)!=ROUND_COUNT*2: raise RuntimeError(f"Expected 24 unique outfit photos, got {len(USED_PHOTOS)}")
  if abs(duration-DURATION)>0.15: raise RuntimeError(f"Duration check failed: {duration:.3f}s")
  if os.getenv("FASHION_TEST_ONLY","false").lower() in ("1","true","yes"):
   log("[fashion] TEST-ONLY mode: render validated; upload skipped.")
