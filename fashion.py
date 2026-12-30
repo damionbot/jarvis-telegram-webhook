@@ -108,7 +108,17 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "romantic casual":["romantic floral blouse outfit","midi skirt fashion clothing","soft feminine casual style"],
   "classic preppy":["classic preppy outfit","knit vest pleated trousers","college casual fashion"]
  }
- queries=style_terms.get(style,[f"{style} fashion outfit clothing"])[:1]
+ # Keep several targeted variants for the fallback providers. Openverse gets one
+ # request per style (to limit anonymous API pressure); Commons and LoC get
+ # multiple narrower searches so a single weak query cannot starve the render.
+ queries=style_terms.get(style,[f"{style} fashion outfit clothing"])
+ garment_queries=[
+  f"{style} {top_name} {bottom_name} outfit",
+  f"{top_name} {bottom_name} fashion outfit",
+  f"{style} full body clothing outfit",
+ ]
+ queries=list(dict.fromkeys(queries+garment_queries))[:4]
+ openverse_query=queries[0]
  # One Openverse request per style avoids exhausting its anonymous rate limit.
  # Commons below still tries the style and garment-specific searches.
  headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
@@ -141,7 +151,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
- for query in ([] if OPENVERSE_DISABLED else queries):
+ for query in ([] if OPENVERSE_DISABLED else [openverse_query]):
   params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","mature":"false"})
   # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
   # the public limit instead of allowing a burst of searches to kill the whole render.
@@ -208,6 +218,39 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   except Exception as e:
    log("[fashion] Commons fallback unavailable:",query,type(e).__name__,str(e)[:100])
  log(f"[fashion] no suitable licensed real outfit photo for {style}; Openverse results={openverse_seen}; Commons candidates={commons_seen}")
+ # Third fallback: Library of Congress digitized photo collections. The API is
+ # public and keyless; accept only records explicitly marked public domain or CC0.
+ # This avoids treating a vague "rights unknown" notice as permission to reuse.
+ loc_seen=0
+ for query in queries[:3]:
+  params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
+  req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
+  try:
+   with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+   results=payload.get("results") or []
+   loc_seen+=len(results)
+   for item in results:
+    rights=" ".join(str(item.get(k) or "") for k in ("rights","rights_information","rights_advisory")).lower()
+    if not any(term in rights for term in ("public domain","cc0","creative commons zero")):
+     continue
+    images=item.get("image_url") or []
+    image_url=next((u for u in reversed(images) if isinstance(u,str) and u.startswith("http")), "")
+    if not image_url: continue
+    title=html.unescape(str(item.get("title") or ""))
+    description=html.unescape(str(item.get("description") or ""))
+    page_url=str(item.get("url") or item.get("id") or "https://www.loc.gov/")
+    # LOC's photo endpoint provides image dimensions inconsistently; the actual
+    # downloaded image is still checked by usable_photo before acceptance.
+    photo=usable_photo(image_url,title,description,"pdm",
+     str(item.get("contributor") or "Library of Congress"),page_url,
+     1600,1200,"image/jpeg","Library of Congress")
+    if photo is not None: return photo
+  except Exception as e:
+   log("[fashion] Library of Congress fallback unavailable:",query,type(e).__name__,str(e)[:100])
+   if isinstance(e,urllib.error.HTTPError) and e.code==429:
+    log("[fashion] Library of Congress rate limit reached; skipping this provider for this style.")
+    break
+ log(f"[fashion] Library of Congress candidates={loc_seen}; no acceptable image for {style}")
  return None
 
 def option_slug(value):
