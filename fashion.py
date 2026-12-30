@@ -99,7 +99,7 @@ def render(seed,age,pairs):
  ins=[]; filt=[]
  for p in clips: ins+=["-i",str(p)]
  filt.append("[0:v][1:v]xfade=transition=fade:duration=0.4:offset=2.70[v1]")
- offset=12.10
+ offset=11.70
  for i in range(2,5):
   filt.append(f"[v{i-1}][{i}:v]xfade=transition=fade:duration=0.4:offset={offset:.2f}[v{i}]"); offset+=9.0
  out=OUT/"jarvis_fashion_this_or_that.mp4"
