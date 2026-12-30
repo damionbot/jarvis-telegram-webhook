@@ -222,12 +222,12 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","category":"photograph","size":"large","mature":"false"})
   # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
   # the public limit instead of allowing a burst of searches to kill the whole render.
-  wait=max(0.0,15.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
+  wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
   if wait: time.sleep(wait)
   req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
   OPENVERSE_LAST_REQUEST=time.monotonic()
   try:
-   with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+   with urllib.request.urlopen(req,timeout=12) as response: payload=json.loads(response.read())
    results=payload.get("results") or []
    openverse_seen+=len(results)
    for item in results:
@@ -266,7 +266,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     payload=COMMONS_SEARCH_CACHE[query]
    else:
     req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
-    with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+    with urllib.request.urlopen(req,timeout=12) as response: payload=json.loads(response.read())
     COMMONS_SEARCH_CACHE[query]=payload
    titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
    for offset in range(0,len(titles),35):
@@ -282,7 +282,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
       data=detail.encode(),
       headers={**headers,"Content-Type":"application/x-www-form-urlencoded"}
      )
-     with urllib.request.urlopen(detail_req,timeout=20) as response:
+     with urllib.request.urlopen(detail_req,timeout=12) as response:
       detail_payload=json.loads(response.read())
      COMMONS_DETAIL_CACHE[cache_key]=detail_payload
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
@@ -314,7 +314,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
   req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
   try:
-   with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+   with urllib.request.urlopen(req,timeout=8) as response: payload=json.loads(response.read())
    results=payload.get("results") or []
    loc_seen+=len(results)
    for item in results:
