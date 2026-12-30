@@ -210,7 +210,8 @@ def dispatch_fashion(chat_id):
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    payload = {"ref": "main", "inputs": {"telegram_chat_id": str(chat_id), "test_only": True}}
+    # Generate and upload for review; fashion.py explicitly sets YouTube privacyStatus="private".
+    payload = {"ref": "main", "inputs": {"telegram_chat_id": str(chat_id), "test_only": False}}
     response = requests.post(url, headers=headers, json=payload, timeout=20)
     if response.status_code >= 400:
         try:
@@ -226,7 +227,7 @@ def dispatch_fashion(chat_id):
 
 def start_fashion_request(chat_id):
     user_states.pop(chat_id, None)
-    send_message(chat_id, "💗 JARVIS is preparing a TEST render of the 39-second This-or-That Short: up to 6 pairs (12 unique outfit photos). If fewer photos are available, it will use the complete pairs it found and still keep the video at 39 seconds. It will not publish to YouTube.")
+    send_message(chat_id, "💗 JARVIS is preparing your 39-second This-or-That Short: up to 6 pairs (12 unique outfit photos). If fewer photos are available, it will use the complete pairs it found and keep the video at 39 seconds. It will upload the finished video to YouTube as PRIVATE so only you can review it; it will not be public.")
     try:
         dispatch_fashion(chat_id)
         send_message(chat_id, "📨 Fashion request accepted by GitHub. I’m waiting for a runner to start; I’ll send a separate confirmation when generation actually begins.")
