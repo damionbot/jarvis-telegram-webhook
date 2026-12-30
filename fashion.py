@@ -8,7 +8,9 @@ DURATION=39.1
 WORK=pathlib.Path("fashion_work"); OUT=pathlib.Path("out")
 TG=os.getenv("TELEGRAM_BOT_TOKEN","").strip(); CHAT=os.getenv("TELEGRAM_CHAT_ID","").strip()
 YT_ID=os.getenv("YOUTUBE_CLIENT_ID","").strip(); YT_SECRET=os.getenv("YOUTUBE_CLIENT_SECRET","").strip(); YT_REFRESH=os.getenv("YOUTUBE_REFRESH_TOKEN","").strip()
-BRAND=os.getenv("FASHION_BRAND","JARVIS FASHION").strip()[:28]\nUSED_PHOTOS=set()\nPHOTO_CREDITS=[]
+BRAND=os.getenv("FASHION_BRAND","JARVIS FASHION").strip()[:28]
+USED_PHOTOS=set()
+PHOTO_CREDITS=[]
 AGES=["12","13","14","15","16","17","18+"]
 PALETTES=[("#f5c7d9","#d9c9f7"),("#c9dff4","#eac8e8"),("#f4d4bd","#d7d8f5"),("#cce9df","#f0d2e5"),("#e8d5f5","#c9e5f1")]
 STYLES=[
@@ -145,7 +147,7 @@ def upload(video,age,styles):
  creds=Credentials(None,refresh_token=YT_REFRESH,token_uri="https://oauth2.googleapis.com/token",client_id=YT_ID,client_secret=YT_SECRET,scopes=["https://www.googleapis.com/auth/youtube.upload"])
  creds.refresh(Request()); yt=build("youtube","v3",credentials=creds,cache_discovery=False)
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
- desc=f"Which outfit are you choosing? Comment TOP or BOTTOM 💗\n\nStyles: {', '.join(styles)}\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
+ desc=f"Which outfit are you choosing? Comment TOP or BOTTOM 💗\n\nStyles: {', '.join(styles)}\n\nPhoto credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
  body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids": False}}
  req=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=True)
