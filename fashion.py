@@ -43,11 +43,13 @@ def normalize_commons_license(value):
 FALLBACK_LAYERS=(
  "Openverse: aesthetic-specific",
  "Openverse: broad street-style photography",
- "Commons: aesthetic-specific",
+ "Commons: primary aesthetic search",
+ "Commons: alternate aesthetic searches",
  "Commons: garment combination",
  "Commons: top-and-bottom combination",
  "Commons: full-body outfit photography",
  "Commons: everyday street-style photography",
+ "Commons: fashion-model photography",
  "Library of Congress: aesthetic-specific",
  "Library of Congress: street-style clothing photography",
  "Library of Congress: people wearing everyday clothing",
@@ -196,17 +198,20 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "people wearing casual clothes full length",
   "street fashion portrait full body",
   "fashion model street clothes full length",
-  "everyday outfit people clothing",
+  "fashion model full body portrait",
+  "street style fashion photography model",
  ]
  queries=list(dict.fromkeys(queries+garment_queries))[:4]
  openverse_query=queries[0]
  # Ten bounded fallback layers across three independently operated public indexes.
  # The ladder broadens search wording gradually; it never relaxes license checks.
- commons_queries=list(dict.fromkeys(queries[:1]+garment_queries[:2]+broad_fallback_queries))
- loc_queries=list(dict.fromkeys(queries[:1]+[
+ # Preserve all available aesthetic-specific variants instead of silently
+ # discarding all but the first; then broaden to garment and full-body searches.
+ commons_queries=list(dict.fromkeys(queries+garment_queries[1:]+broad_fallback_queries))
+ loc_queries=list(dict.fromkeys(queries[:3]+[
   "street style clothing full length photograph",
   "people wearing everyday clothes full body photograph",
- ]))[:3]
+ ]))[:5]
  log("[fashion] 10-layer fallback ladder: "+" -> ".join(FALLBACK_LAYERS))
  # Two bounded Openverse queries per style: first the aesthetic, then a broad
  # street-style pool cached and reused to supply distinct options.
