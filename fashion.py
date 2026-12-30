@@ -22,6 +22,9 @@ USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
+COMMONS_SEARCH_CACHE={}
+COMMONS_DETAIL_CACHE={}
+COMMONS_RATE_LIMITED=False
 AGES=["12","13","14","15","16","17","18+"]
 PALETTES=[("#f5c7d9","#d9c9f7"),("#c9dff4","#eac8e8"),("#f4d4bd","#d7d8f5"),("#cce9df","#f0d2e5"),("#e8d5f5","#c9e5f1")]
 STYLES=[
@@ -68,7 +71,7 @@ def sparkles(im,seed,n):
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
- global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED
+ global OPENVERSE_LAST_REQUEST, OPENVERSE_DISABLED, COMMONS_RATE_LIMITED
  from io import BytesIO
  style_terms={
   "soft academia":["cardigan outfit","pleated skirt fashion","academic preppy clothing"],
@@ -223,21 +226,33 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  commons_seen=0
  for query in commons_queries:
   params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":35,"format":"json"})
-  req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
+  if COMMONS_RATE_LIMITED:
+   log("[fashion] Commons is rate-limited; using only already-cached results for this style.")
+   break
   try:
-   with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+   if query in COMMONS_SEARCH_CACHE:
+    payload=COMMONS_SEARCH_CACHE[query]
+   else:
+    req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
+    with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+    COMMONS_SEARCH_CACHE[query]=payload
    titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
    for offset in range(0,len(titles),35):
     batch=titles[offset:offset+35]
-    detail=urllib.parse.urlencode({"action":"query","titles":"|".join(batch),"prop":"imageinfo","iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"})
-    # POST avoids URL-length limits for batched Commons metadata requests.
-    detail_req=urllib.request.Request(
-     "https://commons.wikimedia.org/w/api.php",
-     data=detail.encode(),
-     headers={**headers,"Content-Type":"application/x-www-form-urlencoded"}
-    )
-    with urllib.request.urlopen(detail_req,timeout=20) as response:
-     detail_payload=json.loads(response.read())
+    cache_key="|".join(batch)
+    if cache_key in COMMONS_DETAIL_CACHE:
+     detail_payload=COMMONS_DETAIL_CACHE[cache_key]
+    else:
+     detail=urllib.parse.urlencode({"action":"query","titles":cache_key,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"})
+     # POST avoids URL-length limits for batched Commons metadata requests.
+     detail_req=urllib.request.Request(
+      "https://commons.wikimedia.org/w/api.php",
+      data=detail.encode(),
+      headers={**headers,"Content-Type":"application/x-www-form-urlencoded"}
+     )
+     with urllib.request.urlopen(detail_req,timeout=20) as response:
+      detail_payload=json.loads(response.read())
+     COMMONS_DETAIL_CACHE[cache_key]=detail_payload
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
      raw_license=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
@@ -256,6 +271,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      commons_seen+=1
   except Exception as e:
    log("[fashion] Commons fallback unavailable:",query,type(e).__name__,str(e)[:100])
+   if isinstance(e,urllib.error.HTTPError) and e.code==429:
+    COMMONS_RATE_LIMITED=True
+    log("[fashion] Commons rate limit reached; stopping new Commons requests for the rest of this render.")
+    break
  log(f"[fashion] no suitable licensed real outfit photo for {style}; Openverse results={openverse_seen}; Commons candidates={commons_seen}")
  # Library of Congress is intentionally skipped here: the last runs showed
  # repeated 20-second timeouts/503s. Openverse and Commons are faster and give
