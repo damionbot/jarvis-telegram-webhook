@@ -17,6 +17,8 @@ LAUNCHER_WORKFLOW = os.environ.get("LAUNCHER_WORKFLOW", "launch.yml").strip()
 CLIPPER_WORKFLOW = os.environ.get("CLIPPER_WORKFLOW", "clipper.yml").strip()
 FASHION_WORKFLOW = os.environ.get("FASHION_WORKFLOW", "fashion.yml").strip()
 ALLOWED_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+PINTEREST_ACCESS_TOKEN = os.environ.get("PINTEREST_ACCESS_TOKEN", "").strip()
+PINTEREST_API = "https://api.pinterest.com/v5"
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 OWNER_CLAIM_CODE = os.environ.get("OWNER_CLAIM_CODE", "").strip()
 
@@ -141,6 +143,68 @@ def dispatch_story(mode, prompt="", video_format="short"):
             f"Launcher dispatch failed (HTTP {response.status_code}): {detail or 'check token permissions and workflow name'}"
         )
     app.logger.info("Story workflow dispatched to %s/%s", LAUNCHER_REPOSITORY, LAUNCHER_WORKFLOW)
+
+
+
+
+def check_pinterest_access(chat_id):
+    """Read-only check of the owner's Pinterest account, boards, and first board's Pins."""
+    if not PINTEREST_ACCESS_TOKEN:
+        send_message(chat_id, "Pinterest isn't connected yet. Add PINTEREST_ACCESS_TOKEN to the Render service environment, then redeploy.")
+        return
+
+    headers = {
+        "Authorization": f"Bearer {PINTEREST_ACCESS_TOKEN}",
+        "Accept": "application/json",
+    }
+    try:
+        account_response = requests.get(f"{PINTEREST_API}/user_account", headers=headers, timeout=20)
+        if account_response.status_code >= 400:
+            send_message(chat_id, f"Pinterest connection check failed at account access (HTTP {account_response.status_code}). Check token validity and granted scopes.")
+            return
+        account = account_response.json() or {}
+
+        boards_response = requests.get(
+            f"{PINTEREST_API}/boards",
+            headers=headers,
+            params={"page_size": 10},
+            timeout=20,
+        )
+        if boards_response.status_code >= 400:
+            send_message(chat_id, f"Pinterest account connected, but reading boards failed (HTTP {boards_response.status_code}).")
+            return
+        boards = (boards_response.json() or {}).get("items") or []
+
+        pin_count = None
+        if boards:
+            board_id = boards[0].get("id")
+            if board_id:
+                pins_response = requests.get(
+                    f"{PINTEREST_API}/boards/{urllib.parse.quote(str(board_id), safe='')}/pins",
+                    headers=headers,
+                    params={"page_size": 10},
+                    timeout=20,
+                )
+                if pins_response.status_code < 400:
+                    pin_count = len((pins_response.json() or {}).get("items") or [])
+                else:
+                    send_message(chat_id, f"Pinterest account and boards are readable, but reading Pins failed (HTTP {pins_response.status_code}).")
+
+        username = account.get("username") or "your account"
+        result = (
+            "✅ Pinterest read-only connection is working.\\n\\n"
+            f"Account: {username}\\n"
+            f"Boards returned: {len(boards)}"
+        )
+        if pin_count is not None:
+            result += f"\\nPins in first board (up to 10 checked): {pin_count}"
+        elif not boards:
+            result += "\\nNo boards were returned to test Pins."
+        send_message(chat_id, result)
+    except requests.RequestException:
+        send_message(chat_id, "Pinterest connection test couldn't reach the API. Check Render's network/logs and try again.")
+    except (ValueError, TypeError, KeyError):
+        send_message(chat_id, "Pinterest returned an unexpected response. Check the token and API access.")
 
 
 def command_name(text):
@@ -465,12 +529,17 @@ def handle_message(message):
             chat_id,
             "JARVIS Fashion Shorts is ready.\n\n"
             "💗 /fashion — create a This-or-That outfit Short\n"
+            "📌 /pinterest — test read-only Pinterest connection\\n"
             "✂️ /clip — legacy video clipper\n"
             "📊 /status — check workflow runs\n"
             "📖 /story and /part — legacy story tools\n"
             "❌ /cancel — cancel the current request",
             keyboard,
         )
+        return
+
+    if cmd == "/pinterest":
+        check_pinterest_access(chat_id)
         return
 
     if cmd == "/fashion" or text == "💗 Fashion This or That":
