@@ -118,7 +118,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   except Exception as e:
    log("[fashion] Commons search failed:",query,type(e).__name__,str(e)[:120])
  candidates=list(candidates_by_title.values())
- blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival",re.I)
+ blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up",re.I)
  style_relevance={
   "soft academia":r"academia|academic|cardigan|pleated|preppy|knit|sweater",
   "dark academia":r"academia|academic|tweed|blazer|brown|vintage|tailored",
@@ -145,7 +145,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "boho":r"boho|bohemian|embroidered|maxi|flowing",
   "punk":r"punk|studded|leather|alternative|mohawk",
  }
- outfit_cues=re.compile(r"outfit|fashion|clothing|wearing|street style|full body|full-length|model|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim",re.I)
+ outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform",re.I)
  relevance=re.compile(style_relevance.get(style,r"fashion"),re.I)
  checked=0
  for page in candidates:
@@ -168,7 +168,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   mime=info.get("mime","")
   width=int(info.get("width") or 0); height=int(info.get("height") or 0)
   ratio=height/max(1,width)
-  if mime not in ("image/jpeg","image/png","image/webp") or width<600 or height<400 or ratio<0.42 or ratio>2.6:
+  if mime not in ("image/jpeg","image/png","image/webp") or width<600 or height<700 or ratio<0.9 or ratio>2.6:
    continue
   image_url=info.get("thumburl") or info.get("url")
   page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
