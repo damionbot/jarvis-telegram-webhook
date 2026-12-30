@@ -140,8 +140,8 @@ def main():
   notify(f"🧪 JARVIS Fashion test render ready.\nAge category: {age}\nDuration: {duration:.1f}s. No upload was made.")
   return
  link=upload(video,age,[s[0] for s in styles])
- notify(f"💗 JARVIS Fashion Short uploaded!\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
- log("[fashion] SUCCESS",link)
+ notify(f"💗 JARVIS Fashion Short uploaded privately for review!\nOpen YouTube Studio to add audio and approve it.\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
+ log("[fashion] PRIVATE REVIEW UPLOAD SUCCESS",link)
 if __name__=="__main__":
  try: main()
  except Exception as e:
