@@ -125,6 +125,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "everyday casual outfit full length clothing photo",
   "fashion outfit people wearing clothes full body",
   "casual street fashion clothing portrait full length",
+  "people wearing casual clothes full length",
+  "street fashion portrait full body",
+  "fashion model street clothes full length",
+  "everyday outfit people clothing",
  ]
  queries=list(dict.fromkeys(queries+garment_queries))[:4]
  openverse_query=queries[0]
@@ -158,7 +162,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   if license_name.lower().strip() not in license_ok: return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
   # Slightly relaxed dimensions: retain usable full-body portrait photographs.
-  if width<420 or height<320 or height/max(1,width)<0.42 or height/max(1,width)>3.5: return None
+  if width<380 or height<280 or height/max(1,width)<0.38 or height/max(1,width)>3.8: return None
   if not image_url or image_url in USED_PHOTOS or image_url in seen: return None
   seen.add(image_url)
   try:
@@ -226,8 +230,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    for offset in range(0,len(titles),35):
     batch=titles[offset:offset+35]
     detail=urllib.parse.urlencode({"action":"query","titles":"|".join(batch),"prop":"imageinfo","iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"})
-    detail_req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+detail,headers=headers)
-    with urllib.request.urlopen(detail_req,timeout=20) as response: detail_payload=json.loads(response.read())
+    # Send the metadata lookup as POST: long batches of Commons file titles can\n    # exceed proxy URL limits (HTTP 414) when encoded into a GET query string.\n    detail_req=urllib.request.Request("https://commons.wikimedia.org/w/api.php",data=detail.encode(),headers={**headers,"Content-Type":"application/x-www-form-urlencoded"})\n    with urllib.request.urlopen(detail_req,timeout=20) as response: detail_payload=json.loads(response.read())
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
      raw_license=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
