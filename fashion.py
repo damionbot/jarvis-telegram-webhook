@@ -323,8 +323,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
       data=detail.encode(),
       headers={**headers,"Content-Type":"application/x-www-form-urlencoded"}
      )
-     with urllib.request.urlopen(detail_req,timeout=12) as response:
-      detail_payload=json.loads(response.read())
+     wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
+     if wait: time.sleep(wait)
+     COMMONS_LAST_REQUEST=time.monotonic()
+     detail_payload=json.loads(read_url_with_retry(detail_req,timeout=35,attempts=4))
      COMMONS_DETAIL_CACHE[cache_key]=detail_payload
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
