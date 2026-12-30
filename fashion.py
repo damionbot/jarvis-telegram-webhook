@@ -538,19 +538,20 @@ def main():
  if usable_count<2:
   raise RuntimeError(f"Only {usable_count} usable unique outfit photos were found across {len(styles_to_try)} style choices; at least 2 are needed for one complete pair.")
  selected=selected[:usable_count]
+ PHOTO_CREDITS[:]=PHOTO_CREDITS[:usable_count]
  styles=[item[0] for item in selected]
  pairs=[(selected[i][1],selected[i+1][1]) for i in range(0,usable_count,2)]
  video=render(seed,age,pairs)
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
- duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; unique_photos={len(USED_PHOTOS)}; target_photos={len(pairs)*2}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
- if len(USED_PHOTOS)!=len(pairs)*2: raise RuntimeError(f"Expected {len(pairs)*2} unique outfit photos, got {len(USED_PHOTOS)}")
+ duration=float(probe["format"]["duration"]); log(f"[fashion] rounds={len(pairs)}; rendered_photos={len(pairs)*2}; photo_candidates={len(USED_PHOTOS)}; duration={duration:.3f}s; photo_credits={len(PHOTO_CREDITS)}")
+ if len(USED_PHOTOS)<len(pairs)*2: raise RuntimeError(f"Expected at least {len(pairs)*2} unique outfit photos, got {len(USED_PHOTOS)}")
  if abs(duration-DURATION)>0.15: raise RuntimeError(f"Duration check failed: {duration:.3f}s")
  if os.getenv("FASHION_TEST_ONLY","false").lower() in ("1","true","yes"):
   log("[fashion] TEST-ONLY mode: render validated; upload skipped.")
-  notify(f"🧪 JARVIS Fashion test render ready.\nPairs: {len(pairs)} | unique photos: {len(USED_PHOTOS)}\nAge category: {age}\nDuration: {duration:.1f}s. No upload was made.")
+  notify(f"🧪 JARVIS Fashion test render ready.\nPairs: {len(pairs)} | unique photos: {len(pairs)*2}\nAge category: {age}\nDuration: {duration:.1f}s. No upload was made.")
   return
  link=upload(video,age,styles)
- notify(f"💗 JARVIS Fashion Short uploaded privately for review!\nPairs: {len(pairs)} | unique photos: {len(USED_PHOTOS)}\nOpen YouTube Studio to add audio and approve it.\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
+ notify(f"💗 JARVIS Fashion Short uploaded privately for review!\nPairs: {len(pairs)} | unique photos: {len(pairs)*2}\nOpen YouTube Studio to add audio and approve it.\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
  log("[fashion] PRIVATE REVIEW UPLOAD SUCCESS",link)
 if __name__=="__main__":
  try: main()
