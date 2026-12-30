@@ -47,10 +47,10 @@ FALLBACK_LAYERS=(
 USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
+COMMONS_LAST_REQUEST=0.0
+LOC_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
 OPENVERSE_SEARCH_CACHE={}
-PINTEREST_PIN_CACHE=None
-PINTEREST_PIN_CACHE_LOADED=False
 OPENVERSE_PAGE_SIZE=20  # Anonymous Openverse API requests are limited to 20 results per page.
 COMMONS_SEARCH_CACHE={}
 LOC_SEARCH_CACHE={}
@@ -84,6 +84,30 @@ def run(args,timeout=240):
  p=subprocess.run(args,text=True,capture_output=True,timeout=timeout)
  if p.returncode: raise RuntimeError((p.stderr or p.stdout)[-1800:])
  return p.stdout
+def read_url_with_retry(req, timeout=35, attempts=4):
+ """Read a URL with bounded exponential backoff for transient network/API limits."""
+ for attempt in range(attempts):
+  try:
+   with urllib.request.urlopen(req,timeout=timeout) as response:
+    return response.read()
+  except urllib.error.HTTPError as exc:
+   if exc.code not in (429,500,502,503,504) or attempt+1>=attempts:
+    raise
+   retry_after=(exc.headers.get("Retry-After") if exc.headers else None)
+   try:
+    delay=max(1.0,min(60.0,float(retry_after))) if retry_after else min(45.0,5.0*(2**attempt))
+   except (TypeError,ValueError):
+    delay=min(45.0,5.0*(2**attempt))
+   log(f"[fashion] temporary HTTP {exc.code}; retry {attempt+1}/{attempts-1} in {delay:.0f}s")
+   time.sleep(delay)
+  except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
+   if attempt+1>=attempts:
+    raise
+   delay=min(30.0,4.0*(2**attempt))
+   log(f"[fashion] temporary network issue ({type(exc).__name__}); retry {attempt+1}/{attempts-1} in {delay:.0f}s")
+   time.sleep(delay)
+ raise RuntimeError("URL retry budget exhausted")
+
 def font(n,b=False):
  p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if b else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
  return ImageFont.truetype(p,n) if pathlib.Path(p).exists() else ImageFont.load_default()
@@ -207,7 +231,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   seen.add(image_url)
   try:
    req=urllib.request.Request(image_url,headers=headers)
-   with urllib.request.urlopen(req,timeout=22) as response: raw=response.read()
+   raw=read_url_with_retry(req,timeout=40,attempts=3)
    photo=Image.open(BytesIO(raw)).convert("RGB")
    if photo.width<360 or photo.height<240: return None
    sample=photo.resize((96,96)).convert("L")
@@ -221,60 +245,6 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   except Exception as e:
    log(f"[fashion] rejected {source} image:",title,type(e).__name__,str(e)[:100])
    return None
- # Pinterest is first-choice, restricted to Pins the account owns and explicitly cleared with #jarvisreuse.
- global PINTEREST_PIN_CACHE, PINTEREST_PIN_CACHE_LOADED
- pinterest_token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
- if pinterest_token:
-  try:
-   if not PINTEREST_PIN_CACHE_LOADED:
-    pin_headers = {"Authorization": f"Bearer {pinterest_token}", "Accept": "application/json", **headers}
-    pin_params = urllib.parse.urlencode({"pin_filter": "exclude_repins", "page_size": 100})
-    pin_req = urllib.request.Request("https://api.pinterest.com/v5/pins?" + pin_params, headers=pin_headers)
-    with urllib.request.urlopen(pin_req, timeout=18) as response:
-     pin_payload = json.loads(response.read())
-    PINTEREST_PIN_CACHE = pin_payload.get("items") or []
-    PINTEREST_PIN_CACHE_LOADED = True
-    log(f"[fashion] Pinterest returned {len(PINTEREST_PIN_CACHE)} owned Pin candidates")
-   eligible = []
-   style_words = set(re.findall(r"[a-z0-9]+", style.lower()))
-   for pin in PINTEREST_PIN_CACHE or []:
-    if not pin.get("is_owner", False):
-     continue
-    text_meta = " ".join(str(pin.get(k) or "") for k in ("title", "description", "alt_text"))
-    if "#jarvisreuse" not in text_meta.lower():
-     continue
-    media = pin.get("media") or {}
-    if media.get("media_type") != "image":
-     continue
-    variants = [v for v in (media.get("images") or {}).values() if isinstance(v, dict) and v.get("url")]
-    if not variants:
-     continue
-    best = max(variants, key=lambda v: int(v.get("width") or 0) * int(v.get("height") or 0))
-    metadata = (text_meta + " " + str(pin.get("link") or "")).lower()
-    score = sum(1 for word in style_words if len(word) > 2 and word in metadata)
-    eligible.append((score, pin, best, text_meta))
-   eligible.sort(key=lambda item: item[0], reverse=True)
-   for score, pin, variant, text_meta in eligible:
-    pin_id = str(pin.get("id") or "")
-    photo = usable_photo(
-     str(variant.get("url") or ""),
-     html.unescape(str(pin.get("title") or "Pinterest outfit")),
-     html.unescape(text_meta),
-     "user-confirmed-permission",
-     str((pin.get("board_owner") or {}).get("username") or "Pinterest account owner"),
-     f"https://www.pinterest.com/pin/{pin_id}/" if pin_id else "https://www.pinterest.com/",
-     int(variant.get("width") or 0), int(variant.get("height") or 0),
-     "image/jpeg", "Pinterest", broad_search=True
-    )
-    if photo is not None:
-     log(f"[fashion] accepted Pinterest image for {style} (match score={score})")
-     return photo
-   log(f"[fashion] no owned, #jarvisreuse-cleared Pinterest image matched {style}; using existing fallbacks")
-  except Exception as e:
-   log("[fashion] Pinterest source unavailable; continuing with existing providers:", type(e).__name__, str(e)[:160])
- else:
-  log("[fashion] Pinterest token not configured; continuing with existing providers")
-
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
@@ -289,11 +259,11 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     params=urllib.parse.urlencode({"q":query,"page_size":OPENVERSE_PAGE_SIZE,"license_type":"all","category":"photograph","mature":"false"})
     # Pace unique anonymous Openverse requests; cached broad searches are reused
     # across styles so one successful result pool can supply many unique options.
-    wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
+    wait=max(0.0,10.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
     if wait: time.sleep(wait)
     req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
     OPENVERSE_LAST_REQUEST=time.monotonic()
-    with urllib.request.urlopen(req,timeout=15) as response: payload=json.loads(response.read())
+    payload=json.loads(read_url_with_retry(req,timeout=35,attempts=4))
     OPENVERSE_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    openverse_seen+=len(results)
@@ -319,7 +289,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    log("[fashion] Openverse search unavailable:",query,type(e).__name__,str(e)[:120])
    if isinstance(e,urllib.error.HTTPError) and e.code==429:
     OPENVERSE_DISABLED=True
-    log("[fashion] Openverse rate limit reached; disabling it for this render and continuing with Commons.")
+    log("[fashion] Openverse retry budget exhausted; pausing Openverse for this render and continuing with Commons.")
     break
  log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; moving to Commons fallback")
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
@@ -334,7 +304,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     payload=COMMONS_SEARCH_CACHE[query]
    else:
     req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
-    with urllib.request.urlopen(req,timeout=12) as response: payload=json.loads(response.read())
+    wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
+     if wait: time.sleep(wait)
+     COMMONS_LAST_REQUEST=time.monotonic()
+     payload=json.loads(read_url_with_retry(req,timeout=35,attempts=4))
     COMMONS_SEARCH_CACHE[query]=payload
    titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
    for offset in range(0,len(titles),35):
@@ -379,13 +352,16 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # needs no key; bounded requests and strict rights checks keep it safe to use.
  loc_seen=0
  for query in loc_queries:
-  params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
+  params=urllib.parse.urlencode({"q":query,"fo":"json","c":100,"at":"results"})
   try:
    if query in LOC_SEARCH_CACHE:
     payload=LOC_SEARCH_CACHE[query]
    else:
     req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
-    with urllib.request.urlopen(req,timeout=12) as response: payload=json.loads(response.read())
+    wait=max(0.0,3.0-(time.monotonic()-LOC_LAST_REQUEST))
+     if wait: time.sleep(wait)
+     LOC_LAST_REQUEST=time.monotonic()
+     payload=json.loads(read_url_with_retry(req,timeout=40,attempts=4))
     LOC_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    loc_seen+=len(results)
