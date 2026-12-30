@@ -90,13 +90,15 @@ def run(args,timeout=480):
  p=subprocess.run(args,text=True,capture_output=True,timeout=timeout)
  if p.returncode: raise RuntimeError((p.stderr or p.stdout)[-1800:])
  return p.stdout
-def read_url_with_retry(req, timeout=60, attempts=5):
+def read_url_with_retry(req, timeout=60, attempts=5, retry_429=True):
  """Read a URL with bounded exponential backoff for transient network/API limits."""
  for attempt in range(attempts):
   try:
    with urllib.request.urlopen(req,timeout=timeout) as response:
     return response.read()
   except urllib.error.HTTPError as exc:
+   if exc.code==429 and not retry_429:
+    raise
    if exc.code not in (429,500,502,503,504) or attempt+1>=attempts:
     raise
    retry_after=(exc.headers.get("Retry-After") if exc.headers else None)
@@ -197,7 +199,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  openverse_query=queries[0]
  # Ten bounded fallback layers across three independently operated public indexes.
  # The ladder broadens search wording gradually; it never relaxes license checks.
- commons_queries=list(dict.fromkeys(queries[:1]+garment_queries[:2]+broad_fallback_queries[:2]))
+ commons_queries=list(dict.fromkeys(queries[:1]+garment_queries[:2]+broad_fallback_queries))
  loc_queries=list(dict.fromkeys(queries[:1]+[
   "street style clothing full length photograph",
   "people wearing everyday clothes full body photograph",
@@ -269,7 +271,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     if wait: time.sleep(wait)
     req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
     OPENVERSE_LAST_REQUEST=time.monotonic()
-    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=5))
+    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=1,retry_429=False))
     OPENVERSE_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    openverse_seen+=len(results)
@@ -313,7 +315,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
     if wait: time.sleep(wait)
     COMMONS_LAST_REQUEST=time.monotonic()
-    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=5))
+    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=1,retry_429=False))
     COMMONS_SEARCH_CACHE[query]=payload
    titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
    for offset in range(0,len(titles),35):
@@ -332,7 +334,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      wait=max(0.0,2.5-(time.monotonic()-COMMONS_LAST_REQUEST))
      if wait: time.sleep(wait)
      COMMONS_LAST_REQUEST=time.monotonic()
-     detail_payload=json.loads(read_url_with_retry(detail_req,timeout=60,attempts=5))
+     detail_payload=json.loads(read_url_with_retry(detail_req,timeout=60,attempts=2,retry_429=False))
      COMMONS_DETAIL_CACHE[cache_key]=detail_payload
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
@@ -372,7 +374,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     wait=max(0.0,3.0-(time.monotonic()-LOC_LAST_REQUEST))
     if wait: time.sleep(wait)
     LOC_LAST_REQUEST=time.monotonic()
-    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=5))
+    payload=json.loads(read_url_with_retry(req,timeout=60,attempts=2,retry_429=False))
     LOC_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    loc_seen+=len(results)
