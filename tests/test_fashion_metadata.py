@@ -1,0 +1,32 @@
+import unittest
+
+import fashion
+
+
+class FashionMetadataTests(unittest.TestCase):
+    def test_overlay_layout_does_not_mutate_metadata(self):
+        before = fashion.build_description("Soft Academia", "Goth", "outfits")
+        original_layout = dict(fashion.CAPTION_LAYOUT)
+        fashion.fit_label("An Extremely Long Option Name That Must Shrink", 390)
+        fashion.draw_choice_label  # Overlay rendering is intentionally separate.
+        after = fashion.build_description("Soft Academia", "Goth", "outfits")
+        self.assertEqual(before, after)
+        self.assertEqual(original_layout, fashion.CAPTION_LAYOUT)
+
+    def test_long_option_name_clamps_to_safe_width(self):
+        label, chosen_font = fashion.fit_label(
+            "An Extremely Long Option Name That Must Shrink Cleanly", 390
+        )
+        measure = fashion.ImageDraw.Draw(fashion.Image.new("RGB", (1, 1)))
+        width = measure.textbbox((0, 0), label, font=chosen_font)[2]
+        self.assertLessEqual(width, 390)
+
+    def test_description_has_inline_lowercase_hashtags(self):
+        result = fashion.build_description("Soft Academia", "Goth")
+        self.assertIn("Soft Academia or Goth what's your favourite outfits", result)
+        self.assertIn("#softacademia #goth #aesthetic #choose #cute #challenge", result)
+        self.assertNotIn("\n#", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
