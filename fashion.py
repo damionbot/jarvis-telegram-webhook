@@ -119,6 +119,34 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    log("[fashion] Commons search failed:",query,type(e).__name__,str(e)[:120])
  candidates=list(candidates_by_title.values())
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival",re.I)
+ style_relevance={
+  "soft academia":r"academia|academic|cardigan|pleated|preppy|knit|sweater",
+  "dark academia":r"academia|academic|tweed|blazer|brown|vintage|tailored",
+  "sporty pastel":r"sport|athlet|sportswear|jogging|tracksuit|athleisure|hoodie",
+  "streetwear":r"streetwear|oversized|urban|cargo|hoodie|sneaker",
+  "coquette":r"coquette|ribbon|bow|lace|pink|pastel|feminine",
+  "grunge":r"grunge|flannel|plaid|distressed|denim|alternative",
+  "summer clean":r"summer|linen|lightweight|shorts|resort",
+  "preppy":r"preppy|polo|college|school|varsity|pleated",
+  "cozy layers":r"knit|sweater|cardigan|layered|wool|jumper",
+  "minimalist chic":r"minimal|neutral|monochrome|simple|tailored|clean",
+  "cottagecore":r"cottagecore|floral|prairie|embroidered|romantic",
+  "goth":r"goth|gothic|black|alternative|dark fashion",
+  "emo":r"emo|scene|alternative|punk|band tee",
+  "y2k":r"y2k|2000s|2000|baby tee|low-rise|low rise",
+  "old money":r"old money|quiet luxury|classic|tailored|knit polo",
+  "skater":r"skater|skate|skateboard|baggy|streetwear",
+  "techwear":r"techwear|utility|technical|functional|cargo",
+  "balletcore":r"ballet|balletcore|wrap cardigan|tulle|dancewear",
+  "indie sleaze":r"indie|sleaze|leather|rock fashion|vintage",
+  "vintage denim":r"vintage|denim|jeans|jean jacket",
+  "casual chic":r"casual chic|smart casual|tailored|blazer|trousers",
+  "varsity":r"varsity|letterman|college|school jacket|team jacket",
+  "boho":r"boho|bohemian|embroidered|maxi|flowing",
+  "punk":r"punk|studded|leather|alternative|mohawk",
+ }
+ outfit_cues=re.compile(r"outfit|fashion|clothing|wearing|street style|full body|full-length|model|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim",re.I)
+ relevance=re.compile(style_relevance.get(style,r"fashion"),re.I)
  checked=0
  for page in candidates:
   info=(page.get("imageinfo") or [{}])[0]
@@ -133,7 +161,10 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    continue
   title=page.get("title","")
   description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
-  if blocked.search(title+" "+description): continue
+  searchable=title+" "+description
+  # Search hits are noisy; require both outfit/clothing evidence and a style cue.
+  if blocked.search(searchable) or not outfit_cues.search(searchable) or not relevance.search(searchable):
+   continue
   mime=info.get("mime","")
   width=int(info.get("width") or 0); height=int(info.get("height") or 0)
   ratio=height/max(1,width)
