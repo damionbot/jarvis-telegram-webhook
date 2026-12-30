@@ -61,26 +61,39 @@ def sparkles(im,seed,n):
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
  from io import BytesIO
- query=f'"{style}" {top_name} {bottom_name} outfit fashion full length clothing'
- params=urllib.parse.urlencode({
-  "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
-  "gsrlimit":30,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata",
-  "iiurlwidth":1600,"format":"json"
- })
- req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,
-  headers={"User-Agent":"JARVISFashion/2.0 (fashion short generator)"})
- try:
-  payload=json.loads(urllib.request.urlopen(req,timeout=25).read())
- except Exception as e:
-  log("[fashion] Commons search failed for",style,str(e)[:140]); return None
- pages=(payload.get("query") or {}).get("pages") or {}
- candidates=sorted(pages.values(),key=lambda p:p.get("index",9999))
+ # Start with the exact aesthetic, then broaden the wording while keeping the
+ # style and garment terms. Commons search is literal-ish, so one query is brittle.
+ queries=[
+  f'{style} fashion outfit {top_name} {bottom_name}',
+  f'{style} outfit fashion',
+  f'{style} clothing street style full body',
+  f'{top_name} {bottom_name} fashion outfit full length',
+ ]
+ candidates_by_title={}
+ headers={"User-Agent":"JARVISFashion/2.1 (fashion short generator; contact: jarvis)"}
+ for query in queries:
+  params=urllib.parse.urlencode({
+   "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
+   "gsrlimit":50,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata",
+   "iiurlwidth":1600,"format":"json"
+  })
+  req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
+  try:
+   payload=json.loads(urllib.request.urlopen(req,timeout=25).read())
+   pages=(payload.get("query") or {}).get("pages") or {}
+   for page in pages.values():
+    candidates_by_title.setdefault(page.get("title",""),page)
+  except Exception as e:
+   log("[fashion] Commons query failed:",query,str(e)[:120])
+ candidates=sorted(candidates_by_title.values(),key=lambda p:p.get("index",9999))
  blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement",re.I)
+ checked=0
  for page in candidates:
   info=(page.get("imageinfo") or [{}])[0]
   meta=info.get("extmetadata") or {}
-  license_name=html.unescape((meta.get("LicenseShortName") or {}).get("value",""))
-  if not (license_name.startswith("CC BY") or license_name.startswith("CC0") or "Public domain" in license_name):
+  license_name=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
+  # Only reuse licenses that allow redistribution and modification.
+  if not (license_name.startswith("CC BY ") or license_name in ("CC0","Public domain")):
    continue
   title=page.get("title","")
   description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
@@ -88,18 +101,19 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   mime=info.get("mime","")
   width=int(info.get("width") or 0); height=int(info.get("height") or 0)
   ratio=height/max(1,width)
-  if mime not in ("image/jpeg","image/png","image/webp") or width<700 or height<500 or ratio<0.48 or ratio>2.15:
+  if mime not in ("image/jpeg","image/png","image/webp") or width<600 or height<400 or ratio<0.42 or ratio>2.6:
    continue
   image_url=info.get("thumburl") or info.get("url")
   page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
   if not image_url or image_url in USED_PHOTOS: continue
+  checked+=1
   try:
-   download=urllib.request.Request(image_url,headers={"User-Agent":"JARVISFashion/2.0"})
+   download=urllib.request.Request(image_url,headers=headers)
    raw=urllib.request.urlopen(download,timeout=30).read()
    photo=Image.open(BytesIO(raw)).convert("RGB")
-   if photo.width<650 or photo.height<450: continue
+   if photo.width<560 or photo.height<380: continue
    sample=photo.resize((96,96)).convert("L")
-   if sample.getextrema()[1]-sample.getextrema()[0]<28: continue
+   if sample.getextrema()[1]-sample.getextrema()[0]<24: continue
    author=html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip()
    USED_PHOTOS.add(image_url)
    PHOTO_CREDITS.append(f"{author} — {title}: {page_url} ({license_name})")
@@ -107,7 +121,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    return photo
   except Exception as e:
    log("[fashion] rejected Commons image:",title,str(e)[:100])
- log("[fashion] no suitable licensed photo found for style:",style)
+ log(f"[fashion] no suitable licensed photo for {style}; search_results={len(candidates)}; downloadable_candidates={checked}")
  return None
 
 def option_slug(value):
