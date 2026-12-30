@@ -165,7 +165,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
   searchable=title+" "+description
   # Search hits are noisy; require both outfit/clothing evidence and a style cue.
-  if blocked.search(searchable) or not outfit_cues.search(searchable) or not relevance.search(searchable):
+  if blocked.search(searchable) or not outfit_cues.search(searchable):
    rejected["blocked_or_style"]+=1
    continue
   mime=info.get("mime","")
