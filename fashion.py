@@ -18,6 +18,20 @@ MOTION_MODE="static"
 EMOJI_CLUSTER=os.getenv("FASHION_EMOJI_CLUSTER","😜😉🫶🎀").strip()
 ADD_JARVIS_HASHTAG=os.getenv("FASHION_ADD_JARVIS_HASHTAG","false").lower() in ("1","true","yes")
 CAPTION_LAYOUT={"motion_mode":MOTION_MODE,"experimental_motion":ENABLE_EXPERIMENTAL_MOTION}
+def normalize_commons_license(value):
+ lic=html.unescape(str(value or "")).lower().strip()
+ # Reject non-commercial variants before the broader CC BY match.
+ if re.search(r"\\bby-nc(?:-sa)?\\b|non.?commercial",lic):
+  return "noncommercial"
+ if "by-sa" in lic or "attribution-sharealike" in lic:
+  return "by-sa"
+ if re.search(r"\\bcc by(?:\\s|$)",lic):
+  return "by"
+ if "cc0" in lic:
+  return "cc0"
+ if "public domain" in lic or "pdm" in lic:
+  return "pdm"
+ return lic
 FALLBACK_LAYERS=(
  "Openverse: aesthetic-specific",
  "Openverse: garment combination",
@@ -123,9 +137,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   "romantic casual":["romantic floral blouse outfit","midi skirt fashion clothing","soft feminine casual style"],
   "classic preppy":["classic preppy outfit","knit vest pleated trousers","college casual fashion"]
  }
- # Keep several targeted variants for the fallback providers. Openverse gets one
- # request per style (to limit anonymous API pressure); Commons and LoC get
- # multiple narrower searches so a single weak query cannot starve the render.
+ # Keep several targeted variants for the fallback providers. Openverse gets
+ # two paced requests per style; Commons and LoC get additional targeted searches.
  queries=style_terms.get(style,[f"{style} fashion outfit clothing"])
  garment_queries=[
   f"{style} {top_name} {bottom_name} outfit",
@@ -275,8 +288,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     for page in (detail_payload.get("query") or {}).get("pages",{}).values():
      info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
      raw_license=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
-     lic=raw_license.lower()
-     normalized=("by-sa" if "by-sa" in lic else "by" if re.search(r"\bcc by\b",lic) else "cc0" if "cc0" in lic else "pdm" if "public domain" in lic else lic)
+     normalized=normalize_commons_license(raw_license)
      if normalized not in license_ok: continue
      title=page.get("title","")
      description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
