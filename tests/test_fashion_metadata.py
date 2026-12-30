@@ -55,8 +55,8 @@ class FashionMetadataTests(unittest.TestCase):
             )
             self.assertAlmostEqual(rendered_duration, 39.0, places=6)
 
-    def test_photo_fallback_ladder_has_ten_layers_and_three_sources(self):
-        self.assertEqual(len(fashion.FALLBACK_LAYERS), 10)
+    def test_photo_fallback_ladder_has_twelve_layers_and_three_sources(self):
+        self.assertEqual(len(fashion.FALLBACK_LAYERS), 12)
         self.assertTrue(any("Openverse" in layer for layer in fashion.FALLBACK_LAYERS))
         self.assertTrue(any("Commons" in layer for layer in fashion.FALLBACK_LAYERS))
         self.assertTrue(any("Library of Congress" in layer for layer in fashion.FALLBACK_LAYERS))
