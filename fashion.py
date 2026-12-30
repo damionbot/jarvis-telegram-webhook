@@ -61,141 +61,123 @@ def sparkles(im,seed,n):
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
  from io import BytesIO
- # Use Commons' list=search endpoint, then fetch image metadata in one batch.
- # generator=search returned empty page collections on some valid queries.
  style_terms={
-  "soft academia":["cardigan fashion","pleated skirt outfit","preppy school fashion"],
-  "dark academia":["tweed blazer fashion","brown academic outfit","tailored vintage fashion"],
-  "sporty pastel":["pastel sportswear","athleisure outfit","hoodie joggers fashion"],
-  "streetwear":["streetwear outfit","oversized hoodie fashion","cargo pants outfit"],
-  "coquette":["ribbon fashion outfit","bow blouse outfit","lace pink dress","feminine pastel fashion"],
-  "grunge":["grunge fashion outfit","plaid flannel outfit","distressed denim fashion"],
-  "summer clean":["linen summer outfit","shirt shorts fashion","minimal summer clothing"],
-  "preppy":["preppy fashion outfit","polo shirt outfit","college style clothing"],
-  "cozy layers":["knit sweater outfit","cardigan jeans fashion","layered winter outfit"],
-  "minimalist chic":["minimalist outfit fashion","neutral clothing outfit","monochrome fashion"],
-  "cottagecore":["floral prairie dress","cottagecore outfit","embroidered blouse skirt"],
-  "goth":["goth fashion outfit","black gothic clothing","gothic street style"],
-  "emo":["emo fashion outfit","scene fashion clothing","alternative street style"],
-  "y2k":["2000s fashion outfit","y2k clothing","baby tee cargo pants"],
-  "old money":["classic tailored fashion","quiet luxury outfit","knit polo trousers"],
-  "skater":["skate fashion outfit","skateboarding streetwear","baggy jeans outfit"],
-  "techwear":["techwear outfit","utility jacket fashion","technical streetwear"],
-  "balletcore":["balletcore outfit","wrap cardigan tulle skirt","ballet inspired fashion"],
-  "indie sleaze":["indie fashion outfit","leather jacket street style","vintage rock fashion"],
-  "vintage denim":["vintage denim outfit","denim jacket fashion","jeans street style"],
-  "casual chic":["casual chic outfit","tailored trousers fashion","smart casual clothing"],
-  "varsity":["varsity jacket outfit","letterman jacket fashion","college streetwear"],
-  "boho":["bohemian fashion outfit","embroidered blouse outfit","boho maxi skirt"],
-  "punk":["punk fashion outfit","punk street style","leather jacket fashion"],
+  "soft academia":["cardigan outfit","pleated skirt fashion","academic preppy clothing"],
+  "dark academia":["tweed blazer outfit","dark academic clothing","tailored vintage fashion"],
+  "sporty pastel":["pastel sportswear outfit","athleisure hoodie joggers","pastel activewear clothing"],
+  "streetwear":["streetwear outfit full body","oversized sweatshirt cargo pants","urban fashion clothing"],
+  "coquette":["coquette outfit bow ribbon clothing","feminine lace blouse skirt","pastel bow fashion outfit"],
+  "grunge":["grunge fashion outfit clothing","plaid flannel jeans outfit","alternative layered clothing"],
+  "summer clean":["linen summer outfit clothing","minimal summer shirt shorts outfit","summer casual fashion"],
+  "preppy":["preppy fashion outfit clothing","polo shirt trousers outfit","college style clothing full body"],
+  "cozy layers":["knit sweater jeans outfit","cardigan layered clothing","cozy winter fashion outfit"],
+  "minimalist chic":["minimalist neutral outfit clothing","monochrome fashion full body","simple tailored outfit"],
+  "cottagecore":["cottagecore floral outfit clothing","prairie dress fashion","embroidered blouse skirt outfit"],
+  "goth":["goth fashion outfit clothing","gothic black layered outfit","dark alternative street fashion"],
+  "emo":["emo fashion outfit clothing","scene alternative outfit","emo street style clothing"],
+  "y2k":["Y2K 2000s fashion outfit clothing","baby tee cargo pants outfit","2000s street fashion"],
+  "old money":["classic tailored outfit clothing","quiet luxury fashion outfit","knit polo tailored trousers"],
+  "skater":["skater fashion outfit clothing","skateboarding streetwear outfit","baggy jeans graphic tee outfit"],
+  "techwear":["techwear outfit clothing","utility jacket cargo pants outfit","technical streetwear fashion"],
+  "balletcore":["balletcore fashion outfit clothing","wrap cardigan skirt outfit","ballet inspired street fashion"],
+  "indie sleaze":["indie sleaze fashion outfit clothing","leather jacket denim outfit","indie rock street style"],
+  "vintage denim":["vintage denim outfit clothing","denim jacket jeans fashion","vintage jeans street style"],
+  "casual chic":["casual chic outfit clothing","smart casual tailored fashion","structured shirt trousers outfit"],
+  "varsity":["varsity jacket outfit clothing","letterman jacket jeans fashion","college streetwear outfit"],
+  "boho":["bohemian fashion outfit clothing","embroidered blouse boho outfit","boho flowing skirt fashion"],
+  "punk":["punk fashion outfit clothing","punk street style outfit","checked overshirt alternative fashion"]
  }
- queries=[f'"{style}" outfit',*style_terms.get(style,[]),f'{top_name} {bottom_name}',f'{top_name} fashion',f'{bottom_name} fashion']
- candidates_by_title={}
- headers={"User-Agent":"JARVISFashion/2.2 (https://github.com/damionbot/jarvis-telegram-webhook)"}
- for query in queries:
-  params=urllib.parse.urlencode({
-   "action":"query","list":"search","srsearch":query,"srnamespace":6,
-   "srlimit":50,"format":"json"
-  })
-  req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
+ queries=style_terms.get(style,[f"{style} fashion outfit clothing"])
+ queries += [f"{top_name} {bottom_name} outfit",f"{style} full body clothing fashion"]
+ headers={"User-Agent":"JARVISFashion/3.0 (https://github.com/damionbot/jarvis-telegram-webhook; fashion-short-generator)"}
+ blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear store|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up|fashion illustration|fashion sketch|vector art|drawing|painting|mannequin|doll|render",re.I)
+ outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform|fashion|streetwear|sportswear|activewear",re.I)
+ license_ok={"cc0","pdm","by","by-sa","cc-by","cc-by-sa","public domain"}
+ seen=set()
+ def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source):
+  text_blob=(title+" "+description).lower()
+  if blocked.search(text_blob) or not outfit_cues.search(text_blob): return None
+  if license_name.lower().strip() not in license_ok: return None
+  if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
+  if width<600 or height<700 or height/max(1,width)<0.9 or height/max(1,width)>2.6: return None
+  if not image_url or image_url in USED_PHOTOS or image_url in seen: return None
+  seen.add(image_url)
   try:
-   with urllib.request.urlopen(req,timeout=25) as response:
-    payload=json.loads(response.read())
-   hits=(payload.get("query") or {}).get("search") or []
-   titles=[hit.get("title","") for hit in hits if hit.get("title","")]
-   for offset in range(0,len(titles),40):
-    batch=titles[offset:offset+40]
-    if not batch: continue
-    detail=urllib.parse.urlencode({
-     "action":"query","titles":"|".join(batch),"prop":"imageinfo",
-     "iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"
-    })
-    detail_req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+detail,headers=headers)
-    with urllib.request.urlopen(detail_req,timeout=25) as response:
-     detail_payload=json.loads(response.read())
-    for page in (detail_payload.get("query") or {}).get("pages",{}).values():
-     candidates_by_title.setdefault(page.get("title",""),page)
-  except Exception as e:
-   log("[fashion] Commons search failed:",query,type(e).__name__,str(e)[:120])
- candidates=list(candidates_by_title.values())
- blocked=re.compile(r"underwear|lingerie|bikini|swimwear|nude|nudity|costume|cosplay|logo|brand advertisement|concert|live performance|stage performer|music festival|shoe store|footwear|sneaker store|retail|product photo|product shot|flat lay|still life|headshot|close-up",re.I)
- style_relevance={
-  "soft academia":r"academia|academic|cardigan|pleated|preppy|knit|sweater",
-  "dark academia":r"academia|academic|tweed|blazer|brown|vintage|tailored",
-  "sporty pastel":r"sport|athlet|sportswear|jogging|tracksuit|athleisure|hoodie",
-  "streetwear":r"streetwear|oversized|urban|cargo|hoodie|sneaker",
-  "coquette":r"coquette|ribbon|bow|lace|pink|pastel|feminine",
-  "grunge":r"grunge|flannel|plaid|distressed|denim|alternative",
-  "summer clean":r"summer|linen|lightweight|shorts|resort",
-  "preppy":r"preppy|polo|college|school|varsity|pleated",
-  "cozy layers":r"knit|sweater|cardigan|layered|wool|jumper",
-  "minimalist chic":r"minimal|neutral|monochrome|simple|tailored|clean",
-  "cottagecore":r"cottagecore|floral|prairie|embroidered|romantic",
-  "goth":r"goth|gothic|black|alternative|dark fashion",
-  "emo":r"emo|scene|alternative|punk|band tee",
-  "y2k":r"y2k|2000s|2000|baby tee|low-rise|low rise",
-  "old money":r"old money|quiet luxury|classic|tailored|knit polo",
-  "skater":r"skater|skate|skateboard|baggy|streetwear",
-  "techwear":r"techwear|utility|technical|functional|cargo",
-  "balletcore":r"ballet|balletcore|wrap cardigan|tulle|dancewear",
-  "indie sleaze":r"indie|sleaze|leather|rock fashion|vintage",
-  "vintage denim":r"vintage|denim|jeans|jean jacket",
-  "casual chic":r"casual chic|smart casual|tailored|blazer|trousers",
-  "varsity":r"varsity|letterman|college|school jacket|team jacket",
-  "boho":r"boho|bohemian|embroidered|maxi|flowing",
-  "punk":r"punk|studded|leather|alternative|mohawk",
- }
- outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform",re.I)
- relevance=re.compile(style_relevance.get(style,r"fashion"),re.I)
- checked=0
- rejected={"license":0,"blocked_or_style":0,"dimensions":0,"duplicate_or_missing":0}
- for page in candidates:
-  info=(page.get("imageinfo") or [{}])[0]
-  meta=info.get("extmetadata") or {}
-  license_name=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
-  normalized=license_name.lower()
-  # Permit attribution and share-alike licences, CC0, and public domain.
-  # Explicitly reject non-commercial and no-derivatives variants.
-  reusable=(normalized.startswith("cc by ") or normalized.startswith("cc by-sa") or
-            normalized in ("cc0","public domain"))
-  if not reusable or re.search(r"\\bNC\\b|\\bND\\b",license_name,re.I):
-   rejected["license"]+=1
-   continue
-  title=page.get("title","")
-  description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
-  searchable=title+" "+description
-  # Search hits are noisy; require both outfit/clothing evidence and a style cue.
-  if blocked.search(searchable) or not outfit_cues.search(searchable):
-   rejected["blocked_or_style"]+=1
-   continue
-  mime=info.get("mime","")
-  width=int(info.get("width") or 0); height=int(info.get("height") or 0)
-  ratio=height/max(1,width)
-  if mime not in ("image/jpeg","image/png","image/webp") or width<600 or height<700 or ratio<0.9 or ratio>2.6:
-   rejected["dimensions"]+=1
-   continue
-  image_url=info.get("thumburl") or info.get("url")
-  page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
-  if not image_url or image_url in USED_PHOTOS:
-   rejected["duplicate_or_missing"]+=1
-   continue
-  checked+=1
-  try:
-   download=urllib.request.Request(image_url,headers=headers)
-   with urllib.request.urlopen(download,timeout=30) as response:
-    raw=response.read()
+   req=urllib.request.Request(image_url,headers=headers)
+   with urllib.request.urlopen(req,timeout=22) as response: raw=response.read()
    photo=Image.open(BytesIO(raw)).convert("RGB")
-   if photo.width<560 or photo.height<380: continue
+   if photo.width<560 or photo.height<380: return None
    sample=photo.resize((96,96)).convert("L")
-   if sample.getextrema()[1]-sample.getextrema()[0]<24: continue
-   author=html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip()
+   if sample.getextrema()[1]-sample.getextrema()[0]<24: return None
    USED_PHOTOS.add(image_url)
-   PHOTO_CREDITS.append(f"{author} — {title}: {page_url} ({license_name})")
-   log(f"[fashion] accepted Commons photo for {style}: {title} ({photo.width}x{photo.height}, {license_name})")
+   PHOTO_CREDITS.append(f"{author or 'Unknown author'} — {title}: {page_url} ({license_name})")
+   log(f"[fashion] accepted {source} photo for {style}: {title} ({photo.width}x{photo.height}, {license_name})")
    return photo
   except Exception as e:
-   log("[fashion] rejected Commons image:",title,type(e).__name__,str(e)[:100])
- log(f"[fashion] no suitable licensed photo for {style}; search_results={len(candidates)}; downloadable_candidates={checked}; rejected={rejected}")
+   log(f"[fashion] rejected {source} image:",title,type(e).__name__,str(e)[:100])
+   return None
+ # Openverse is the primary multi-provider search: anonymous access, no account or API key.
+ # Its index aggregates openly licensed images from multiple repositories.
+ openverse_seen=0
+ for query in queries:
+  params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","mature":"false"})
+  req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
+  try:
+   with urllib.request.urlopen(req,timeout=18) as response: payload=json.loads(response.read())
+   results=payload.get("results") or []
+   openverse_seen+=len(results)
+   for item in results:
+    lic=str(item.get("license") or "").lower().strip()
+    if lic not in license_ok: continue
+    title=html.unescape(str(item.get("title") or ""))
+    tags=item.get("tags") or []
+    tag_text=" ".join(str(t.get("name","") if isinstance(t,dict) else t) for t in tags)
+    description=html.unescape(str(item.get("description") or ""))+" "+tag_text
+    thumb=item.get("thumbnail") or item.get("url") or ""
+    # The Openverse thumbnail proxy is more reliable than hotlinking a source server.
+    if thumb and "/thumb/" in thumb and "?" not in thumb: thumb += "?full_size=true"
+    photo=usable_photo(
+     thumb,title,description,lic,str(item.get("creator") or ""),
+     str(item.get("foreign_landing_url") or item.get("detail_url") or ""),
+     int(item.get("width") or 0),int(item.get("height") or 0),
+     "image/jpeg", "Openverse"
+    )
+    if photo is not None: return photo
+  except Exception as e:
+   log("[fashion] Openverse search unavailable:",query,type(e).__name__,str(e)[:120])
+  time.sleep(0.25)
+ log(f"[fashion] Openverse had no accepted photo for {style}; results_seen={openverse_seen}; trying Commons fallback")
+ # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
+ commons_seen=0
+ for query in queries[:4]:
+  params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":50,"format":"json"})
+  req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+params,headers=headers)
+  try:
+   with urllib.request.urlopen(req,timeout=20) as response: payload=json.loads(response.read())
+   titles=[x.get("title","") for x in (payload.get("query") or {}).get("search",[]) if x.get("title")]
+   for offset in range(0,len(titles),35):
+    batch=titles[offset:offset+35]
+    detail=urllib.parse.urlencode({"action":"query","titles":"|".join(batch),"prop":"imageinfo","iiprop":"url|size|mime|extmetadata","iiurlwidth":1600,"format":"json"})
+    detail_req=urllib.request.Request("https://commons.wikimedia.org/w/api.php?"+detail,headers=headers)
+    with urllib.request.urlopen(detail_req,timeout=20) as response: detail_payload=json.loads(response.read())
+    for page in (detail_payload.get("query") or {}).get("pages",{}).values():
+     info=(page.get("imageinfo") or [{}])[0]; meta=info.get("extmetadata") or {}
+     raw_license=html.unescape((meta.get("LicenseShortName") or {}).get("value","")).strip()
+     lic=raw_license.lower()
+     normalized=("by-sa" if "by-sa" in lic else "by" if re.search(r"\bcc by\b",lic) else "cc0" if "cc0" in lic else "pdm" if "public domain" in lic else lic)
+     if normalized not in license_ok: continue
+     title=page.get("title","")
+     description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
+     image_url=info.get("thumburl") or info.get("url") or ""
+     page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
+     photo=usable_photo(image_url,title,description,normalized,
+      html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip(),
+      page_url,int(info.get("width") or 0),int(info.get("height") or 0),info.get("mime",""),"Commons")
+     if photo is not None: return photo
+     commons_seen+=1
+  except Exception as e:
+   log("[fashion] Commons fallback unavailable:",query,type(e).__name__,str(e)[:100])
+ log(f"[fashion] no suitable licensed real outfit photo for {style}; Openverse results={openverse_seen}; Commons candidates={commons_seen}")
  return None
 
 def option_slug(value):
