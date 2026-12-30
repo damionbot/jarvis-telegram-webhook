@@ -44,15 +44,12 @@ PHOTO_CATALOG=[
  (3927390,"Castorly Stock","https://www.pexels.com/photo/flat-lay-of-casual-fashion-items-3927390/"),
  (8187058,"Karen Laårk Boshoff","https://www.pexels.com/photo/elements-of-an-outfit-8187058/"),
  (31871762,"Vero Lova","https://www.pexels.com/photo/elegant-flat-lay-of-womens-fashion-accessories-31871762/"),
- (31871761,"Vero Lova","https://www.pexels.com/photo/stylish-outfit-flat-lay-with-accessories-31871761/"),
  (34976479,"Thang Nguyen","https://www.pexels.com/photo/stylish-fall-outfit-flat-lay-with-boots-34976479/"),
  (18533674,"Tien Nguyen","https://www.pexels.com/photo/clothes-on-yellow-background-18533674/"),
  (1670770,"Mnz","https://www.pexels.com/photo/pair-of-white-shoes-beside-pants-shirt-and-watch-1670770/"),
- (3944690,"Castorly Stock","https://www.pexels.com/photo/blue-denim-jeans-beside-sneakers-3944690/"),
- (4271568,"alleksana","https://www.pexels.com/photo/blue-denim-jeans-beside-black-and-white-converse-shoes-4271568/"),
  (13258257,"La Photography","https://www.pexels.com/photo/clothes-on-white-background-13258257/"),
- (18533668,"Tien Nguyen","https://www.pexels.com/photo/jeans-camera-sunglasses-and-shoes-18533668/"),
  (3944693,"Castorly Stock","https://www.pexels.com/photo/blue-and-white-checkered-top-beside-denim-shoes-3944693/"),
+ (5405644,"Taryn Elliott","https://www.pexels.com/photo/flat-lay-of-a-womans-clothes-and-accessories-5405644/"),
 ]
 random.shuffle(PHOTO_CATALOG)
 def real_outfit_photo(slot):
@@ -87,7 +84,7 @@ def card(seed,style,top_name,bottom_name,c1,c2,palette):
  im.alpha_composite(photo.convert("RGBA"),(x,y))
  d=ImageDraw.Draw(im,"RGBA")
  d.rounded_rectangle((18,15,300,48),15,fill=(255,255,255,220),outline=(255,255,255,240),width=1)
- d.text((30,22),style.upper(),font=font(15,True),fill="#55465e")
+ d.text((30,22),f"OUTFIT OPTION {len(USED_PHOTOS)}",font=font(15,True),fill="#55465e")
  return im
 def intro(age,seed):
  a,b=PALETTES[seed%len(PALETTES)]; im=bg((W,H),a,b); sparkles(im,seed,120); d=ImageDraw.Draw(im,"RGBA")
@@ -143,7 +140,7 @@ def upload(video,age,styles):
  creds=Credentials(None,refresh_token=YT_REFRESH,token_uri="https://oauth2.googleapis.com/token",client_id=YT_ID,client_secret=YT_SECRET,scopes=["https://www.googleapis.com/auth/youtube.upload"])
  creds.refresh(Request()); yt=build("youtube","v3",credentials=creds,cache_discovery=False)
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
- desc=f"Which outfit are you choosing? Comment TOP or BOTTOM 💗\n\nStyles: {', '.join(styles)}\n\nPhoto credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
+ desc=f"Which outfit are you choosing? Comment TOP or BOTTOM 💗\n\nEight real photographed outfit options.\n\nPhoto credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
  body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids": False}}
  req=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=True)
