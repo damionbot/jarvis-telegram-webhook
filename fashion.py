@@ -53,6 +53,8 @@ PHOTO_CATALOG=[
  (34976479,"Thang Nguyen","https://www.pexels.com/photo/stylish-fall-outfit-flat-lay-with-boots-34976479/"),
  (18533674,"Tien Nguyen","https://www.pexels.com/photo/clothes-on-yellow-background-18533674/"),
  (13258257,"La Photography","https://www.pexels.com/photo/clothes-on-white-background-13258257/"),
+ (1670770,"Mnz","https://www.pexels.com/photo/pair-of-white-shoes-beside-pants-shirt-and-watch-1670770/"),
+ (3944693,"Castorly Stock","https://www.pexels.com/photo/blue-and-white-checkered-top-beside-denim-shoes-3944693/"),
  (5405644,"Taryn Elliott","https://www.pexels.com/photo/flat-lay-of-a-womans-clothes-and-accessories-5405644/"),
 ]
 random.shuffle(PHOTO_CATALOG)
