@@ -148,6 +148,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  outfit_cues=re.compile(r"outfit|clothing|wearing|full body|full-length|dress|shirt|blouse|skirt|trousers|pants|jeans|jacket|sweater|cardigan|coat|suit|apparel|garment|jumper|hoodie|flannel|denim|shorts|polo|knitwear|uniform",re.I)
  relevance=re.compile(style_relevance.get(style,r"fashion"),re.I)
  checked=0
+ rejected={"license":0,"blocked_or_style":0,"dimensions":0,"duplicate_or_missing":0}
  for page in candidates:
   info=(page.get("imageinfo") or [{}])[0]
   meta=info.get("extmetadata") or {}
@@ -158,21 +159,26 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   reusable=(normalized.startswith("cc by ") or normalized.startswith("cc by-sa") or
             normalized in ("cc0","public domain"))
   if not reusable or re.search(r"\\bNC\\b|\\bND\\b",license_name,re.I):
+   rejected["license"]+=1
    continue
   title=page.get("title","")
   description=html.unescape(re.sub("<[^>]+>"," ",(meta.get("ImageDescription") or {}).get("value","")))
   searchable=title+" "+description
   # Search hits are noisy; require both outfit/clothing evidence and a style cue.
   if blocked.search(searchable) or not outfit_cues.search(searchable) or not relevance.search(searchable):
+   rejected["blocked_or_style"]+=1
    continue
   mime=info.get("mime","")
   width=int(info.get("width") or 0); height=int(info.get("height") or 0)
   ratio=height/max(1,width)
   if mime not in ("image/jpeg","image/png","image/webp") or width<600 or height<700 or ratio<0.9 or ratio>2.6:
+   rejected["dimensions"]+=1
    continue
   image_url=info.get("thumburl") or info.get("url")
   page_url=info.get("descriptionurl") or ("https://commons.wikimedia.org/wiki/"+urllib.parse.quote(title.replace(" ","_")))
-  if not image_url or image_url in USED_PHOTOS: continue
+  if not image_url or image_url in USED_PHOTOS:
+   rejected["duplicate_or_missing"]+=1
+   continue
   checked+=1
   try:
    download=urllib.request.Request(image_url,headers=headers)
@@ -189,7 +195,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    return photo
   except Exception as e:
    log("[fashion] rejected Commons image:",title,type(e).__name__,str(e)[:100])
- log(f"[fashion] no suitable licensed photo for {style}; search_results={len(candidates)}; downloadable_candidates={checked}")
+ log(f"[fashion] no suitable licensed photo for {style}; search_results={len(candidates)}; downloadable_candidates={checked}; rejected={rejected}")
  return None
 
 def option_slug(value):
