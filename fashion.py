@@ -48,7 +48,9 @@ USED_PHOTOS=set()
 PHOTO_CREDITS=[]
 OPENVERSE_LAST_REQUEST=0.0
 OPENVERSE_DISABLED=False
+OPENVERSE_SEARCH_CACHE={}
 COMMONS_SEARCH_CACHE={}
+LOC_SEARCH_CACHE={}
 COMMONS_DETAIL_CACHE={}
 COMMONS_RATE_LIMITED=False
 AGES=["12","13","14","15","16","17","18+"]
@@ -149,7 +151,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # complete everyday outfits. The final on-screen label is inferred from
  # each accepted photo's own metadata, not inherited from the failed query.
  broad_fallback_queries=[
-  "street style outfit full body clothing photograph",
+  "street style fashion full body outfit photograph",
   "everyday casual outfit full length clothing photo",
   "fashion outfit people wearing clothes full body",
   "casual street fashion clothing portrait full length",
@@ -196,14 +198,14 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   if license_name.lower().strip() not in license_ok: return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
   # Slightly relaxed dimensions: retain usable full-body portrait photographs.
-  if width<380 or height<280 or height/max(1,width)<0.38 or height/max(1,width)>3.8: return None
+  if width<320 or height<240 or height/max(1,width)<0.32 or height/max(1,width)>4.2: return None
   if not image_url or image_url in USED_PHOTOS or image_url in seen: return None
   seen.add(image_url)
   try:
    req=urllib.request.Request(image_url,headers=headers)
    with urllib.request.urlopen(req,timeout=22) as response: raw=response.read()
    photo=Image.open(BytesIO(raw)).convert("RGB")
-   if photo.width<420 or photo.height<300: return None
+   if photo.width<360 or photo.height<240: return None
    sample=photo.resize((96,96)).convert("L")
    if sample.getextrema()[1]-sample.getextrema()[0]<18: return None
    USED_PHOTOS.add(image_url)
@@ -217,17 +219,21 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
- openverse_queries=list(dict.fromkeys([openverse_query, garment_queries[0]]))
+ openverse_queries=list(dict.fromkeys([openverse_query, broad_fallback_queries[0]]))
  for query in ([] if OPENVERSE_DISABLED else openverse_queries):
-  params=urllib.parse.urlencode({"q":query,"page_size":20,"license_type":"commercial","category":"photograph","size":"large","mature":"false"})
-  # Anonymous Openverse access is rate-limited. Pace requests globally to stay below
-  # the public limit instead of allowing a burst of searches to kill the whole render.
-  wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
-  if wait: time.sleep(wait)
-  req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
-  OPENVERSE_LAST_REQUEST=time.monotonic()
+  if query in OPENVERSE_SEARCH_CACHE:
+   payload=OPENVERSE_SEARCH_CACHE[query]
+  else:
+   params=urllib.parse.urlencode({"q":query,"page_size":40,"license_type":"commercial","category":"photograph","mature":"false"})
+   # Pace unique anonymous Openverse requests; cached broad searches are reused
+   # across styles so one successful result pool can supply many unique options.
+   wait=max(0.0,5.0-(time.monotonic()-OPENVERSE_LAST_REQUEST))
+   if wait: time.sleep(wait)
+   req=urllib.request.Request("https://api.openverse.org/v1/images/?"+params,headers=headers)
+   OPENVERSE_LAST_REQUEST=time.monotonic()
+   with urllib.request.urlopen(req,timeout=15) as response: payload=json.loads(response.read())
+   OPENVERSE_SEARCH_CACHE[query]=payload
   try:
-   with urllib.request.urlopen(req,timeout=12) as response: payload=json.loads(response.read())
    results=payload.get("results") or []
    openverse_seen+=len(results)
    for item in results:
@@ -244,7 +250,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      thumb,title,description,lic,str(item.get("creator") or ""),
      str(item.get("foreign_landing_url") or item.get("detail_url") or ""),
      int(item.get("width") or 0),int(item.get("height") or 0),
-     "image/jpeg", "Openverse", broad_search=False
+     "image/jpeg", "Openverse", broad_search=query in broad_fallback_queries
     )
     if photo is not None: return photo
   except Exception as e:
@@ -257,7 +263,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Commons remains a secondary fallback, but searches are broad and are no longer the only provider.
  commons_seen=0
  for query in commons_queries:
-  params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":35,"format":"json"})
+  params=urllib.parse.urlencode({"action":"query","list":"search","srsearch":query,"srnamespace":6,"srlimit":50,"format":"json"})
   if COMMONS_RATE_LIMITED and query not in COMMONS_SEARCH_CACHE:
    log("[fashion] Commons is rate-limited; using only already-cached results for this style.")
    break
@@ -297,7 +303,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      photo=usable_photo(image_url,title,description,normalized,
       html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip(),
       page_url,int(info.get("width") or 0),int(info.get("height") or 0),info.get("mime",""),"Commons",
-     broad_search=query in broad_fallback_queries)
+     broad_search=True)
      if photo is not None: return photo
      commons_seen+=1
   except Exception as e:
@@ -312,9 +318,13 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  loc_seen=0
  for query in loc_queries:
   params=urllib.parse.urlencode({"q":query,"fo":"json","c":25,"at":"results"})
-  req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
   try:
-   with urllib.request.urlopen(req,timeout=8) as response: payload=json.loads(response.read())
+   if query in LOC_SEARCH_CACHE:
+    payload=LOC_SEARCH_CACHE[query]
+   else:
+    req=urllib.request.Request("https://www.loc.gov/photos/?"+params,headers=headers)
+    with urllib.request.urlopen(req,timeout=12) as response: payload=json.loads(response.read())
+    LOC_SEARCH_CACHE[query]=payload
    results=payload.get("results") or []
    loc_seen+=len(results)
    for item in results:
@@ -322,7 +332,12 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     if not any(term in rights for term in ("public domain","cc0","creative commons zero")):
      continue
     images=item.get("image_url") or []
-    image_url=next((u for u in reversed(images) if isinstance(u,str) and u.startswith("http")), "")
+    if isinstance(images,str):
+     image_url=images if images.startswith("http") else ""
+    elif isinstance(images,dict):
+     image_url=next((u for u in reversed(list(images.values())) if isinstance(u,str) and u.startswith("http")), "")
+    else:
+     image_url=next((u for u in reversed(images) if isinstance(u,str) and u.startswith("http")), "")
     if not image_url: continue
     title=html.unescape(str(item.get("title") or ""))
     description=html.unescape(str(item.get("description") or ""))
