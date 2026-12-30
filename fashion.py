@@ -132,6 +132,10 @@ def main():
  probe=json.loads(run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(video)]))
  duration=float(probe["format"]["duration"]); log(f"[fashion] duration={duration:.3f}s")
  if abs(duration-DURATION)>0.15: raise RuntimeError(f"Duration check failed: {duration:.3f}s")
+ if os.getenv("FASHION_TEST_ONLY","false").lower() in ("1","true","yes"):
+  log("[fashion] TEST-ONLY mode: render validated; upload skipped.")
+  notify(f"🧪 JARVIS Fashion test render ready.\nAge category: {age}\nDuration: {duration:.1f}s. No upload was made.")
+  return
  link=upload(video,age,[s[0] for s in styles])
  notify(f"💗 JARVIS Fashion Short uploaded!\nAge category: {age}\nDuration: {duration:.1f}s\n{link}")
  log("[fashion] SUCCESS",link)
