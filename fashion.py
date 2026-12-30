@@ -170,8 +170,9 @@ def upload(video,age,styles):
  creds=Credentials(None,refresh_token=YT_REFRESH,token_uri="https://oauth2.googleapis.com/token",client_id=YT_ID,client_secret=YT_SECRET,scopes=["https://www.googleapis.com/auth/youtube.upload"])
  creds.refresh(Request()); yt=build("youtube","v3",credentials=creds,cache_discovery=False)
  title=f"This or That? Outfit Edition 💗 | Ages {age}"
- desc=build_description(styles[0][0],styles[1][0],category_noun="outfits")
- desc += "\n\nPhoto credits / licenses:\n"+ "\n".join(PHOTO_CREDITS)+"\n\n#Shorts #ThisOrThat #OutfitIdeas #Fashion"
+ desc="Photo credits / licenses:\\n"+ "\\n".join(PHOTO_CREDITS)+"\\n\\n"
+ desc += build_description(styles[0][0],styles[1][0],category_noun="outfits")
+ desc += " #shorts #thisorthat #outfitideas #fashion"
  tags=["this or that","outfit ideas","fashion","style challenge","outfit challenge","fashion shorts","aesthetic outfits","shorts"]
  body={"snippet":{"title":title[:100],"description":desc,"tags":tags,"categoryId":"22"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids": False}}
  req=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=True)
