@@ -77,6 +77,46 @@ class FashionMetadataTests(unittest.TestCase):
         self.assertEqual(fashion.normalize_commons_license("Attribution 4.0 International"), "by")
         self.assertEqual(fashion.normalize_commons_license("CC-BY-ND-4.0"), "no-derivatives")
 
+    def test_photo_matcher_rejects_generic_portrait_with_one_garment_clue(self):
+        self.assertFalse(
+            fashion.photo_matches_requested_style(
+                "Portrait of a man contemplating wearing a leather jacket",
+                "indie sleaze",
+                "leather jacket",
+                "dark denim",
+            )
+        )
+
+    def test_photo_matcher_requires_both_garment_categories(self):
+        self.assertFalse(
+            fashion.photo_matches_requested_style(
+                "Cottagecore floral prairie fashion photograph",
+                "cottagecore",
+                "floral blouse",
+                "flowing skirt",
+            )
+        )
+
+    def test_photo_matcher_accepts_exact_style_with_both_garments(self):
+        self.assertTrue(
+            fashion.photo_matches_requested_style(
+                "Cottagecore outfit with floral blouse and flowing skirt",
+                "cottagecore",
+                "floral blouse",
+                "flowing skirt",
+            )
+        )
+
+    def test_photo_matcher_rejects_single_generic_style_keyword(self):
+        self.assertFalse(
+            fashion.photo_matches_requested_style(
+                "A cardigan and jeans in a casual portrait",
+                "soft academia",
+                "knit cardigan",
+                "pleated skirt",
+            )
+        )
+
     def test_upload_refuses_to_upload_fewer_than_six_pairs(self):
         with self.assertRaisesRegex(RuntimeError, "expected 12 photo options for 6 pairs"):
             fashion.upload("unused.mp4", "18+", ["only one option"])
