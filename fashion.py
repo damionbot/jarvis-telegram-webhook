@@ -299,13 +299,16 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   if re.search(r"black|monochrome|gothic|punk",t): return "Dark Style"
   if re.search(r"dress|skirt",t): return "Dressy Casual"
   return "Casual Style"
- def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source,broad_search=False):
+ def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source,broad_search=False,search_query=""):
   text_blob=(title+" "+description).lower()
   if blocked.search(text_blob): return None
-  # A generic person/model result is not enough. Every provider, including
-  # broad fallbacks, must show metadata evidence for the requested aesthetic
-  # or both requested garment categories.
-  if not photo_matches_requested_style(text_blob,style,top_name,bottom_name):
+  # A targeted search query provides relevance context, but the result still
+  # needs outfit/person metadata. Broad fallback pools retain the strict
+  # independent aesthetic-and-garment evidence requirement.
+  metadata_match=photo_matches_requested_style(text_blob,style,top_name,bottom_name)
+  targeted_query=bool(search_query and search_query not in broad_fallback_queries)
+  targeted_match=targeted_query and bool(outfit_cues.search(text_blob) or person_cues.search(text_blob))
+  if not metadata_match and not targeted_match:
    return None
   if not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)):
    return None
@@ -369,7 +372,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      thumb,title,description,lic,str(item.get("creator") or ""),
      str(item.get("foreign_landing_url") or item.get("detail_url") or ""),
      int(item.get("width") or 0),int(item.get("height") or 0),
-     "image/jpeg", "Openverse", broad_search=query in broad_fallback_queries
+     "image/jpeg", "Openverse", broad_search=query in broad_fallback_queries,
+     search_query=query
     )
     if photo is not None: return photo
   except Exception as e:
@@ -427,7 +431,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
      photo=usable_photo(image_url,title,description,normalized,
       html.unescape(re.sub("<[^>]+>"," ",(meta.get("Artist") or {}).get("value","Unknown author"))).strip(),
       page_url,int(info.get("width") or 0),int(info.get("height") or 0),info.get("mime",""),"Commons",
-     broad_search=True)
+     broad_search=True,search_query=query)
      if photo is not None: return photo
      commons_seen+=1
   except Exception as e:
@@ -477,7 +481,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
     photo=usable_photo(image_url,title,description,"pdm",
      str(item.get("contributor") or "Library of Congress"),page_url,
      1600,1200,"image/jpeg","Library of Congress",
-     broad_search=query in broad_fallback_queries or query in loc_queries[1:])
+     broad_search=query in broad_fallback_queries or query in loc_queries[1:],
+     search_query=query)
     if photo is not None: return photo
   except Exception as e:
    log("[fashion] Library of Congress fallback unavailable:",query,type(e).__name__,str(e)[:100])
