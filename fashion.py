@@ -136,6 +136,59 @@ def sparkles(im,seed,n):
   x,y=r.randrange(W),r.randrange(H); z=r.choice([1,1,2,3])
   d.ellipse((x-z,y-z,x+z,y+z),fill=(255,255,255,r.randrange(100,230)))
   if z>1: d.line((x-5,y,x+5,y),fill=(255,255,255,130)); d.line((x,y-5,x,y+5),fill=(255,255,255,130))
+# Metadata relevance is a hard gate: broad search results must still describe
+# the requested aesthetic or both parts of the requested outfit.
+STYLE_MATCH_TERMS = {
+ "soft academia": ("soft academia", "academia", "academic", "cardigan", "pleated skirt", "preppy"),
+ "dark academia": ("dark academia", "academic", "tweed", "brown blazer", "tailored blazer", "vintage scholarly"),
+ "sporty pastel": ("sporty pastel", "pastel sportswear", "pastel activewear", "athleisure", "joggers", "sportswear"),
+ "streetwear": ("streetwear", "urban fashion", "oversized sweatshirt", "cargo trousers", "cargo pants", "baggy jeans"),
+ "coquette": ("coquette", "bow", "ribbon", "lace blouse", "feminine pastel", "ballet pink"),
+ "grunge": ("grunge", "flannel", "plaid", "distressed denim", "alternative fashion"),
+ "summer clean": ("summer outfit", "linen shirt", "tailored shorts", "summer fashion", "lightweight linen"),
+ "preppy": ("preppy", "polo shirt", "college style", "pleated", "varsity"),
+ "cozy layers": ("cozy layers", "knit sweater", "cardigan", "layered sweater", "jumper"),
+ "minimalist chic": ("minimalist", "minimal chic", "neutral outfit", "monochrome", "clean lines"),
+ "cottagecore": ("cottagecore", "prairie", "floral blouse", "embroidered", "flowing skirt"),
+ "goth": ("goth", "gothic", "dark alternative", "black layered", "punk"),
+ "emo": ("emo", "scene fashion", "alternative youth fashion", "band tee", "black skinny jeans"),
+ "y2k": ("y2k", "2000s fashion", "early 2000s", "baby tee", "low rise", "low-rise"),
+ "old money": ("old money", "quiet luxury", "classic tailored", "knit polo", "refined preppy"),
+ "skater": ("skater", "skateboarding fashion", "baggy jeans", "graphic tee", "skate streetwear"),
+ "techwear": ("techwear", "technical jacket", "utility wear", "utility jacket", "functional fashion"),
+ "balletcore": ("balletcore", "ballet inspired", "wrap cardigan", "ballet flats", "soft feminine"),
+ "indie sleaze": ("indie sleaze", "indie rock", "leather jacket", "rock street style"),
+ "vintage denim": ("vintage denim", "denim jacket", "vintage jeans", "retro denim"),
+ "casual chic": ("casual chic", "smart casual", "structured shirt", "tailored casual"),
+ "varsity": ("varsity", "letterman jacket", "college jacket", "college streetwear"),
+ "boho": ("boho", "bohemian", "embroidered blouse", "flowing skirt", "boho fashion"),
+ "punk": ("punk", "punk fashion", "alternative street style", "checked overshirt"),
+ "classic casual": ("classic casual", "crewneck sweater", "everyday casual", "jeans outfit"),
+ "denim casual": ("denim casual", "denim jacket", "denim outfit", "jeans fashion"),
+ "athleisure": ("athleisure", "joggers", "sportswear", "zip jacket", "activewear"),
+ "monochrome": ("monochrome", "black and white outfit", "single colour outfit", "minimal black"),
+ "retro casual": ("retro casual", "retro graphic tee", "vintage casual", "retro street fashion"),
+ "soft girl": ("soft girl", "pastel cardigan", "pastel outfit", "cute pastel"),
+ "urban casual": ("urban casual", "urban streetwear", "oversized hoodie", "cargo pants"),
+ "smart casual": ("smart casual", "button up shirt", "tailored trousers", "tailored casual"),
+ "summer streetwear": ("summer streetwear", "graphic tee", "cargo shorts", "warm weather streetwear"),
+ "layered streetwear": ("layered streetwear", "oversized jacket", "baggy jeans", "layered urban"),
+ "romantic casual": ("romantic casual", "floral blouse", "midi skirt", "soft feminine"),
+ "classic preppy": ("classic preppy", "knit vest", "pleated trousers", "college casual"),
+}
+
+def photo_matches_requested_style(text_blob, style, top_name, bottom_name):
+ text = re.sub(r"[^a-z0-9]+", " ", str(text_blob).lower())
+ style_terms = STYLE_MATCH_TERMS.get(style, (style.lower(),))
+ if any(re.search(r"\\b" + re.escape(term).replace(r"\\ ", r"\\s+") + r"\\b", text) for term in style_terms):
+  return True
+ # When the source omits the aesthetic name, require evidence for both
+ # requested garment categories rather than accepting generic fashion wording.
+ def garment_match(garment):
+  words=[w for w in re.findall(r"[a-z0-9]+", garment.lower()) if len(w)>3 and w not in {"outfit","fashion","clothing"}]
+  return bool(words) and any(re.search(r"\\b"+re.escape(w)+r"\\b",text) for w in words)
+ return garment_match(top_name) and garment_match(bottom_name)
+
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
 def real_outfit_photo(seed,style,top_name,bottom_name):
@@ -235,9 +288,13 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  def usable_photo(image_url,title,description,license_name,author,page_url,width,height,mime,source,broad_search=False):
   text_blob=(title+" "+description).lower()
   if blocked.search(text_blob): return None
-  # For broad fallback searches, a person/model cue is acceptable because the
-  # query itself explicitly asks for a full-body outfit photograph.
-  if not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)): return None
+  # A generic person/model result is not enough. Every provider, including
+  # broad fallbacks, must show metadata evidence for the requested aesthetic
+  # or both requested garment categories.
+  if not photo_matches_requested_style(text_blob,style,top_name,bottom_name):
+   return None
+  if not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)):
+   return None
   permission_basis = license_name.lower().strip()
   if permission_basis not in license_ok and permission_basis != "user-confirmed-permission": return None
   if mime and mime not in ("image/jpeg","image/png","image/webp"): return None
@@ -255,8 +312,8 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
    USED_PHOTOS.add(image_url)
    credit_label = "user-confirmed reuse permission" if permission_basis == "user-confirmed-permission" else license_name
    PHOTO_CREDITS.append(f"{author or 'Unknown author'} — {title}: {page_url} ({credit_label})")
-   actual_label=label_from_photo(text_blob)
-   log(f"[fashion] accepted {source} photo as {actual_label}: {title} ({photo.width}x{photo.height}, {license_name})")
+   actual_label=style.title()
+   log(f"[fashion] accepted {source} photo for requested style {actual_label}: {title} ({photo.width}x{photo.height}, {license_name})")
    return photo,actual_label
   except Exception as e:
    log(f"[fashion] rejected {source} image:",title,type(e).__name__,str(e)[:100])
