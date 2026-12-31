@@ -180,13 +180,13 @@ STYLE_MATCH_TERMS = {
 def photo_matches_requested_style(text_blob, style, top_name, bottom_name):
  text = re.sub(r"[^a-z0-9]+", " ", str(text_blob).lower())
  style_terms = STYLE_MATCH_TERMS.get(style, (style.lower(),))
- if any(re.search(r"\\b" + re.escape(term).replace(r"\\ ", r"\\s+") + r"\\b", text) for term in style_terms):
+ if any(re.search(r"\b" + re.escape(term).replace(r"\ ", r"\s+") + r"\b", text) for term in style_terms):
   return True
  # When the source omits the aesthetic name, require evidence for both
  # requested garment categories rather than accepting generic fashion wording.
  def garment_match(garment):
   words=[w for w in re.findall(r"[a-z0-9]+", garment.lower()) if len(w)>3 and w not in {"outfit","fashion","clothing"}]
-  return bool(words) and any(re.search(r"\\b"+re.escape(w)+r"\\b",text) for w in words)
+  return bool(words) and any(re.search(r"\b"+re.escape(w)+r"\b",text) for w in words)
  return garment_match(top_name) and garment_match(bottom_name)
 
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
