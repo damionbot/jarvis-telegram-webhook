@@ -178,16 +178,30 @@ STYLE_MATCH_TERMS = {
 }
 
 def photo_matches_requested_style(text_blob, style, top_name, bottom_name):
+ # Search-result metadata is noisy. One generic word must never establish an aesthetic.
  text = re.sub(r"[^a-z0-9]+", " ", str(text_blob).lower())
+ style_key = re.sub(r"[^a-z0-9]+", " ", str(style).lower()).strip()
  style_terms = STYLE_MATCH_TERMS.get(style, (style.lower(),))
- if any(re.search(r"\b" + re.escape(term).replace(r"\ ", r"\s+") + r"\b", text) for term in style_terms):
-  return True
- # When the source omits the aesthetic name, require evidence for both
- # requested garment categories rather than accepting generic fashion wording.
+ exact_style = bool(style_key and re.search(r"\b" + re.escape(style_key).replace(r"\ ", r"\s+") + r"\b", text))
+ generic_terms = {
+  "alternative fashion", "sportswear", "activewear", "monochrome",
+  "pleated skirt", "baggy jeans", "graphic tee", "cardigan", "joggers",
+  "denim jacket", "flowing skirt", "pastel outfit", "tailored casual",
+  "everyday casual", "streetwear"
+ }
+ distinctive = [term for term in style_terms if len(term.split()) > 1 and term not in generic_terms]
+ distinctive_hits = sum(
+  1 for term in distinctive
+  if re.search(r"\b" + re.escape(term).replace(r"\ ", r"\s+") + r"\b", text)
+ )
+ # Unless the exact aesthetic name is present, require two independent style clues.
+ style_evidence = exact_style or distinctive_hits >= 2
  def garment_match(garment):
-  words=[w for w in re.findall(r"[a-z0-9]+", garment.lower()) if len(w)>3 and w not in {"outfit","fashion","clothing"}]
+  words=[w for w in re.findall(r"[a-z0-9]+", garment.lower())
+         if len(w)>3 and w not in {"outfit","fashion","clothing"}]
   return bool(words) and any(re.search(r"\b"+re.escape(w)+r"\b",text) for w in words)
- return garment_match(top_name) and garment_match(bottom_name)
+ # Both requested clothing categories must be evidenced in the source metadata.
+ return style_evidence and garment_match(top_name) and garment_match(bottom_name)
 
 # Wikimedia Commons is queried directly: no API key, account, or paid service.
 # Each option gets its own style-specific search and every accepted image is unique.
@@ -321,7 +335,7 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
  # Openverse is the primary multi-provider search: anonymous access, no account or API key.
  # Its index aggregates openly licensed images from multiple repositories.
  openverse_seen=0
- openverse_queries=list(dict.fromkeys([openverse_query, broad_fallback_queries[0]]))
+ openverse_queries=list(dict.fromkeys(queries[:3]+[broad_fallback_queries[0]]))
  for query in openverse_queries:
   if OPENVERSE_DISABLED and query not in OPENVERSE_SEARCH_CACHE:
    continue
