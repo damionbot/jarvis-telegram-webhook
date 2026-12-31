@@ -307,10 +307,14 @@ def real_outfit_photo(seed,style,top_name,bottom_name):
   # independent aesthetic-and-garment evidence requirement.
   metadata_match=photo_matches_requested_style(text_blob,style,top_name,bottom_name)
   targeted_query=bool(search_query and search_query not in broad_fallback_queries)
-  targeted_match=targeted_query and bool(outfit_cues.search(text_blob) or person_cues.search(text_blob))
+  # For explicitly targeted searches (for example "preppy fashion outfit"
+  # or "goth fashion outfit"), trust the query relevance when provider metadata
+  # is sparse. Continue to reject unsafe/irrelevant categories above, and keep
+  # broad fallback searches dependent on their own descriptive metadata.
+  targeted_match=targeted_query and bool(outfit_cues.search(search_query) or person_cues.search(search_query))
   if not metadata_match and not targeted_match:
    return None
-  if not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)):
+  if not targeted_query and not outfit_cues.search(text_blob) and not (broad_search and person_cues.search(text_blob)):
    return None
   permission_basis = license_name.lower().strip()
   if permission_basis not in license_ok and permission_basis != "user-confirmed-permission": return None
