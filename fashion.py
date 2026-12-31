@@ -603,8 +603,15 @@ def upload(video,age,styles):
 def main():
  seed=int(time.time()) ^ random.SystemRandom().randint(1,2**30); rng=random.Random(seed); age=rng.choice(AGES)
  USED_PHOTOS.clear(); PHOTO_CREDITS.clear()
- styles_to_try=rng.sample(STYLES,len(STYLES)); selected=[]
- log(f"[fashion] age={age}; finding up to {ROUND_COUNT*2} unique real outfit photos for {ROUND_COUNT} pairs from {len(styles_to_try)} style choices")
+ # Every comparison is a fixed, high-contrast PREPPY vs GOTH matchup.
+ # The upper card is always Preppy; the lower card is always Goth.
+ style_options={
+  "preppy": ("preppy","striped polo","straight trousers"),
+  "goth": ("goth","black layered top","dark long skirt"),
+ }
+ styles_to_try=[style_options["preppy"],style_options["goth"]]*ROUND_COUNT
+ selected=[]
+ log(f"[fashion] age={age}; fixed matchup: PREPPY (top) vs GOTH (bottom); finding {ROUND_COUNT*2} unique real outfit photos for {ROUND_COUNT} pairs")
  for index,(style,top_name,bottom_name) in enumerate(styles_to_try):
   pal=PALETTES[rng.randrange(len(PALETTES))]; colors=rng.sample(COLORS,2)
   try:
